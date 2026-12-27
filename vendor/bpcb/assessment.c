@@ -13,7 +13,10 @@
 void bc_assess(json_object *measurement) {
     const char *verdict = "none";
     char criterion[192] = "Sem referência definida";
-    json_object *reference = bc_get(measurement, "expected");
+    /* O json-c representa null com um ponteiro nulo. A presença da chave ainda
+       importa: um critério recebido sem valor não deve aprovar pelo protocolo. */
+    json_object *reference = NULL;
+    int has_reference = json_object_object_get_ex(measurement, "expected", &reference);
     double expected = json_object_get_double(reference), value = bc_num(measurement, "value");
     double percent = bc_num(measurement, "tolerance_pct"),
            absolute = bc_num(measurement, "tolerance_abs");
@@ -22,13 +25,23 @@ void bc_assess(json_object *measurement) {
          json_object_is_type(reference, json_type_double)) &&
         isfinite(expected) && isfinite(percent) && isfinite(absolute) && percent >= 0 &&
         percent <= 100 && absolute >= 0) {
-        double tolerance = fmax(fabs(expected) * percent / 100.0, absolute);
-        verdict = fabs(value - expected) <= tolerance ? "pass" : "fail";
+        /* Evite que dois infinitos gerados por operações intermediárias pareçam iguais. */
+        const double magnitude = fabs(expected);
+        const double relative = magnitude > DBL_MAX / 100.0 ? magnitude * (percent / 100.0)
+                                                            : magnitude * percent / 100.0;
+        const double tolerance = fmax(relative, absolute);
+        /* Os dois zeros têm a mesma distância. Compare em double também no MinGW. */
+        const int same_sign = (value < 0.0) == (expected < 0.0);
+        const int inside = same_sign
+                               ? fabs(value - expected) <= tolerance
+                               : magnitude <= tolerance && fabs(value) <= tolerance - magnitude;
+        verdict = inside ? "pass" : "fail";
         snprintf(criterion, sizeof criterion, "%.6g ± %.3g %s", expected, tolerance,
                  bc_str(measurement, "unit"));
     }
-    json_object *low = bc_get(measurement, "expected_min"),
-                *high = bc_get(measurement, "expected_max");
+    json_object *low = NULL, *high = NULL;
+    int has_low = json_object_object_get_ex(measurement, "expected_min", &low);
+    int has_high = json_object_object_get_ex(measurement, "expected_max", &high);
     if (low && high &&
         (json_object_is_type(low, json_type_double) || json_object_is_type(low, json_type_int)) &&
         (json_object_is_type(high, json_type_double) || json_object_is_type(high, json_type_int)) &&
@@ -39,8 +52,13 @@ void bc_assess(json_object *measurement) {
         snprintf(criterion, sizeof criterion, "%.6g a %.6g %s", minimum, maximum,
                  bc_str(measurement, "unit"));
     }
-    if (json_object_is_type(bc_get(measurement, "byte_comparison"), json_type_boolean) &&
-        json_object_get_boolean(bc_get(measurement, "byte_comparison"))) {
+    json_object *comparison = NULL, *protocol = NULL;
+    int has_comparison = json_object_object_get_ex(measurement, "byte_comparison", &comparison);
+    int has_protocol = json_object_object_get_ex(measurement, "communication_valid", &protocol);
+    if (has_comparison && !json_object_is_type(comparison, json_type_boolean)) {
+        verdict = "none";
+        snprintf(criterion, sizeof criterion, "Indicador de comparação de bytes inválido");
+    } else if (json_object_get_boolean(comparison)) {
         uint8_t expected_bytes[BC_COMM_MAX], received[BC_COMM_MAX], mask[BC_COMM_MAX];
         size_t n = 0, r = 0, m = 0;
         bc_error error = {{0}};
@@ -51,13 +69,13 @@ void bc_assess(json_object *measurement) {
                                 &r, &error) == 0 &&
                     r == n;
         memset(mask, 255, sizeof mask);
-        if (bc_get(measurement, "mask_bytes"))
+        if (json_object_object_get_ex(measurement, "mask_bytes", NULL))
             valid = valid &&
                     bc_comm_hex(bc_str(measurement, "mask_bytes"), mask, sizeof mask, &m, &error) ==
                         0 &&
                     m == n;
-        json_object *bits = bc_get(measurement, "comparison_bits");
-        if (bits) {
+        json_object *bits = NULL;
+        if (json_object_object_get_ex(measurement, "comparison_bits", &bits)) {
             int64_t count = json_object_get_int64(bits);
             valid = valid && json_object_is_type(bits, json_type_int) && count > 0 &&
                     count <= (int64_t)n * 8 && count > (int64_t)(n - 1) * 8;
@@ -78,10 +96,11 @@ void bc_assess(json_object *measurement) {
                      "Comparação de bytes inválida ou incompleta; inconclusivo");
         }
     }
-    if (json_object_is_type(bc_get(measurement, "communication_valid"), json_type_boolean) &&
-        json_object_get_boolean(bc_get(measurement, "communication_valid")) && !reference &&
-        (!low || !high ||
-         (json_object_get_double(low) == -DBL_MAX && json_object_get_double(high) == DBL_MAX))) {
+    /* Receber um quadro válido não comprova que seus dados atendem ao ensaio. */
+    else if (json_object_is_type(protocol, json_type_boolean) &&
+             json_object_get_boolean(protocol) && !has_reference &&
+             ((!has_low && !has_high) || (low && high && json_object_get_double(low) == -DBL_MAX &&
+                                          json_object_get_double(high) == DBL_MAX))) {
         verdict = isfinite(value) ? "pass" : "fail";
         snprintf(
             criterion, sizeof criterion, "%s",
@@ -89,9 +108,8 @@ void bc_assess(json_object *measurement) {
                 ? "Resposta válida do protocolo/componente; limites elétricos no critério do ensaio"
                 : "Valor de comunicação não finito");
     }
-    if (bc_get(measurement, "communication_valid") &&
-        (!json_object_is_type(bc_get(measurement, "communication_valid"), json_type_boolean) ||
-         !json_object_get_boolean(bc_get(measurement, "communication_valid")))) {
+    if (has_protocol &&
+        (!json_object_is_type(protocol, json_type_boolean) || !json_object_get_boolean(protocol))) {
         verdict = "fail";
         snprintf(criterion, sizeof criterion,
                  "Protocolo/componente retornou resposta inválida ou incompleta");

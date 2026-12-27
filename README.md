@@ -4,7 +4,7 @@
 
 Editor de projetos de testes para PCBs. Produz arquivos `.bancada` que são instalados e executados pelo [BPCB](https://github.com/IcaroRamosDM/BPCB).
 
-Na versão 0.6.1, você monta uma sequência no editor, escolhe os canais e simula cada etapa antes de exportar o pacote para o BPCB.
+Na versão 0.6.2, você monta uma sequência no editor, escolhe os canais e simula cada etapa antes de exportar o pacote para o BPCB.
 
 ## Compilar no Linux
 

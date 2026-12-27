@@ -13,3 +13,10 @@ JSONL, impedindo que mensagens de bibliotecas prejudiquem o encerramento.
 O despertar da interface é dirigido por eventos; não há temporizador em repouso.
 
 Esta é uma cópia independente: alterações aqui não modificam o projeto BPCB.
+
+## Avaliação de medições em 27/12/2026
+
+Na versão 0.6.2, somente o módulo `assessment.c` foi atualizado a partir do
+[BPCB 0.16.1](https://github.com/IcaroRamosDM/BPCB/blob/v0.16.1/core/assessment.c).
+As duas aplicações usam os mesmos critérios para comparar bytes e tratar
+limites numéricos. A cópia dos módulos de comunicação permanece independente.

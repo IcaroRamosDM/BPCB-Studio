@@ -173,6 +173,36 @@ static json_object *hardware(void) {
     return p;
 }
 
+static void check_assessment(const char *input, const char *expected) {
+    json_object *reading = json_tokener_parse(input);
+    CHECK(reading != NULL);
+    bc_assess(reading);
+    CHECK(strcmp(bc_str(reading, "verdict"), expected) == 0);
+    CHECK(*bc_str(reading, "criterion") != '\0');
+    json_object_put(reading);
+}
+
+static void test_assessment(void) {
+    /* A entrega da resposta e a comparação dos dados são verificações distintas. */
+    check_assessment("{\"value\":1,\"communication_valid\":true,\"byte_comparison\":true,"
+                     "\"expected_bytes\":\"12 22\",\"received_bytes\":\"12 23\"}",
+                     "fail");
+    check_assessment("{\"value\":1,\"communication_valid\":true,\"byte_comparison\":true,"
+                     "\"expected_bytes\":\"12 22\",\"received_bytes\":\"12 23\","
+                     "\"mask_bytes\":\"FF FE\"}",
+                     "pass");
+    check_assessment("{\"value\":1,\"communication_valid\":true,\"byte_comparison\":true,"
+                     "\"expected_bytes\":\"12\",\"received_bytes\":\"12\",\"mask_bytes\":null}",
+                     "none");
+    check_assessment("{\"value\":1,\"communication_valid\":true,\"expected\":null}", "none");
+    check_assessment("{\"value\":1,\"communication_valid\":true}", "pass");
+    check_assessment("{\"value\":1,\"communication_valid\":false,\"expected\":1}", "fail");
+
+    /* Os dois valores são finitos. A diferença e a tolerância não podem virar infinitos iguais. */
+    check_assessment("{\"value\":-1e308,\"expected\":1e308,\"tolerance_pct\":10}", "fail");
+    check_assessment("{\"value\":1e308,\"expected\":1e308,\"tolerance_pct\":10}", "pass");
+}
+
 static void test_model(void) {
     bc_error e = {{0}};
     json_object *p = bs_new();
@@ -481,6 +511,7 @@ static void test_package(const char *worker) {
 int main(int argc, char **argv) {
     bs_platform_init();
     CHECK(argc == 2);
+    test_assessment();
     test_model();
     test_engine();
     test_evolution();
