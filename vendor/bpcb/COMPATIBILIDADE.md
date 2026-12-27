@@ -24,3 +24,7 @@ limites numéricos. A cópia dos módulos de comunicação permanece independent
 Na versão 0.6.3, o [avaliador do BPCB 0.16.2](https://github.com/IcaroRamosDM/BPCB/blob/v0.16.2/core/assessment.c)
 exige o texto completo dos bytes e da máscara. A cópia de comunicação e seus
 identificadores de integridade permanecem os mesmos.
+
+Na versão 0.6.4, o [avaliador do BPCB 0.16.3](https://github.com/IcaroRamosDM/BPCB/blob/v0.16.3/core/assessment.c)
+preserva diferenças pequenas na comparação com a margem absoluta e inclui os
+valores exatamente no limite da tolerância percentual.

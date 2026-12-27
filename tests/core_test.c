@@ -213,6 +213,11 @@ static void test_assessment(void) {
     check_assessment("{\"value\":1e308,\"expected\":1e308,\"tolerance_pct\":10}", "pass");
     check_assessment("{\"value\":-1,\"expected\":1e308,\"tolerance_pct\":100}", "fail");
     check_assessment("{\"value\":0,\"expected\":1e308,\"tolerance_pct\":100}", "pass");
+    check_assessment("{\"value\":-1e308,\"expected\":1,\"tolerance_abs\":1e308}", "fail");
+    check_assessment("{\"value\":1,\"expected\":-1e308,\"tolerance_abs\":1e308}", "fail");
+    check_assessment("{\"value\":-1e308,\"expected\":0,\"tolerance_abs\":1e308}", "pass");
+    check_assessment("{\"value\":0,\"expected\":0.119,\"tolerance_pct\":100}", "pass");
+    check_assessment("{\"value\":0.0595,\"expected\":0.119,\"tolerance_pct\":50}", "pass");
 }
 
 static void test_model(void) {

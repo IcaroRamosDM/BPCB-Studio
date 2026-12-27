@@ -39,16 +39,26 @@ void bc_assess(json_object *measurement) {
          json_object_is_type(reference, json_type_double)) &&
         isfinite(expected) && isfinite(percent) && isfinite(absolute) && percent >= 0 &&
         percent <= 100 && absolute >= 0) {
-        /* Evite que dois infinitos gerados por operações intermediárias pareçam iguais. */
+        /* Evite arredondar o produto antes da divisão, inclusive em 50% e 100%.
+         * Sete bits extras de expoente comportam o fator máximo de 100. */
         const double magnitude = fabs(expected);
-        const double relative = magnitude > DBL_MAX / 100.0 ? magnitude * (percent / 100.0)
-                                                            : magnitude * percent / 100.0;
+#if LDBL_MAX_EXP >= DBL_MAX_EXP + 7
+        const double relative = (double)((long double)magnitude * percent / 100.0L);
+#else
+        const double relative = magnitude * (percent / 100.0);
+#endif
         const double tolerance = fmax(relative, absolute);
-        /* Os dois zeros têm a mesma distância. Compare em double também no MinGW. */
+        /* Desconte primeiro a maior parcela para preservar o menor desvio.
+         * Sinais iguais exigem maior <= menor + margem. Com sinais opostos,
+         * a soma das magnitudes é que precisa caber na margem. */
+        const double measured = fabs(value);
+        const double larger = fmax(magnitude, measured);
+        const double smaller = fmin(magnitude, measured);
         const int same_sign = (value < 0.0) == (expected < 0.0);
-        const int inside = same_sign
-                               ? fabs(value - expected) <= tolerance
-                               : magnitude <= tolerance && fabs(value) <= tolerance - magnitude;
+        const int inside =
+            isfinite(value) &&
+            (same_sign ? larger - fmax(smaller, tolerance) <= fmin(smaller, tolerance)
+                       : larger <= tolerance && smaller <= tolerance - larger);
         verdict = inside ? "pass" : "fail";
         snprintf(criterion, sizeof criterion, "%.6g ± %.3g %s", expected, tolerance,
                  bc_str(measurement, "unit"));

@@ -1,4 +1,4 @@
-# BPCB Studio 0.6.3 — mapas, quadros UART e depuração
+# BPCB Studio 0.6.4 — mapas, quadros UART e depuração
 
 Recursos disponíveis desde 0.6.0. [Exemplo passo a passo](../HOW_TO_USE.md).
 
