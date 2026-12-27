@@ -195,12 +195,24 @@ static void test_assessment(void) {
                      "\"expected_bytes\":\"12\",\"received_bytes\":\"12\",\"mask_bytes\":null}",
                      "none");
     check_assessment("{\"value\":1,\"communication_valid\":true,\"expected\":null}", "none");
+    check_assessment("{\"value\":1,\"communication_valid\":true,\"byte_comparison\":true,"
+                     "\"expected_bytes\":\"22\\u0000AB\",\"received_bytes\":\"22\"}",
+                     "none");
+    check_assessment("{\"value\":1,\"communication_valid\":true,\"byte_comparison\":true,"
+                     "\"expected_bytes\":\"22\",\"received_bytes\":\"22\\u0000AB\"}",
+                     "none");
+    check_assessment("{\"value\":1,\"communication_valid\":true,\"byte_comparison\":true,"
+                     "\"expected_bytes\":\"22\",\"received_bytes\":\"22\","
+                     "\"mask_bytes\":\"FF\\u0000AA\"}",
+                     "none");
     check_assessment("{\"value\":1,\"communication_valid\":true}", "pass");
     check_assessment("{\"value\":1,\"communication_valid\":false,\"expected\":1}", "fail");
 
     /* Os dois valores são finitos. A diferença e a tolerância não podem virar infinitos iguais. */
     check_assessment("{\"value\":-1e308,\"expected\":1e308,\"tolerance_pct\":10}", "fail");
     check_assessment("{\"value\":1e308,\"expected\":1e308,\"tolerance_pct\":10}", "pass");
+    check_assessment("{\"value\":-1,\"expected\":1e308,\"tolerance_pct\":100}", "fail");
+    check_assessment("{\"value\":0,\"expected\":1e308,\"tolerance_pct\":100}", "pass");
 }
 
 static void test_model(void) {

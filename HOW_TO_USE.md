@@ -1,4 +1,4 @@
-# BPCB Studio 0.6.2 · Primeira simulação
+# BPCB Studio 0.6.3 · Primeira simulação
 
 [Compilação no Linux](README.md#compilar-no-linux) · [English](#english) · [Español](#español)
 

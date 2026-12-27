@@ -9,6 +9,20 @@
 #include <stdio.h>
 #include <float.h>
 
+/* O texto JSON pode conter NUL. O conversor hexadecimal lê uma string C e
+ * aceitaria apenas o prefixo, ignorando o restante do campo. */
+static int read_byte_field(json_object *measurement, const char *key, uint8_t bytes[BC_COMM_MAX],
+                           size_t *length) {
+    json_object *field = bc_get(measurement, key);
+    if (!json_object_is_type(field, json_type_string))
+        return 0;
+    const char *text = json_object_get_string(field);
+    if (!text || strlen(text) != (size_t)json_object_get_string_len(field))
+        return 0;
+    bc_error error = {{0}};
+    return bc_comm_hex(text, bytes, BC_COMM_MAX, length, &error) == 0 && *length > 0;
+}
+
 /* Comparacoes numericas ficam no nucleo, com criterio visivel e reproduzivel. */
 void bc_assess(json_object *measurement) {
     const char *verdict = "none";
@@ -61,19 +75,11 @@ void bc_assess(json_object *measurement) {
     } else if (json_object_get_boolean(comparison)) {
         uint8_t expected_bytes[BC_COMM_MAX], received[BC_COMM_MAX], mask[BC_COMM_MAX];
         size_t n = 0, r = 0, m = 0;
-        bc_error error = {{0}};
-        int valid = bc_comm_hex(bc_str(measurement, "expected_bytes"), expected_bytes,
-                                sizeof expected_bytes, &n, &error) == 0 &&
-                    n > 0 &&
-                    bc_comm_hex(bc_str(measurement, "received_bytes"), received, sizeof received,
-                                &r, &error) == 0 &&
-                    r == n;
+        int valid = read_byte_field(measurement, "expected_bytes", expected_bytes, &n) &&
+                    read_byte_field(measurement, "received_bytes", received, &r) && r == n;
         memset(mask, 255, sizeof mask);
         if (json_object_object_get_ex(measurement, "mask_bytes", NULL))
-            valid = valid &&
-                    bc_comm_hex(bc_str(measurement, "mask_bytes"), mask, sizeof mask, &m, &error) ==
-                        0 &&
-                    m == n;
+            valid = valid && read_byte_field(measurement, "mask_bytes", mask, &m) && m == n;
         json_object *bits = NULL;
         if (json_object_object_get_ex(measurement, "comparison_bits", &bits)) {
             int64_t count = json_object_get_int64(bits);

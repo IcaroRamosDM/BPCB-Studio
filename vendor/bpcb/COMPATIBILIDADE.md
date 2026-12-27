@@ -20,3 +20,7 @@ Na versão 0.6.2, somente o módulo `assessment.c` foi atualizado a partir do
 [BPCB 0.16.1](https://github.com/IcaroRamosDM/BPCB/blob/v0.16.1/core/assessment.c).
 As duas aplicações usam os mesmos critérios para comparar bytes e tratar
 limites numéricos. A cópia dos módulos de comunicação permanece independente.
+
+Na versão 0.6.3, o [avaliador do BPCB 0.16.2](https://github.com/IcaroRamosDM/BPCB/blob/v0.16.2/core/assessment.c)
+exige o texto completo dos bytes e da máscara. A cópia de comunicação e seus
+identificadores de integridade permanecem os mesmos.
