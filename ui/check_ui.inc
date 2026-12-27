@@ -65,6 +65,47 @@ static void capture(Fl_Window *w, const std::string &path) {
     cairo_surface_destroy(sf);
 }
 
+static void check_edits(Studio &app) {
+    const std::string before = json_object_to_json_string(app.current_rows());
+    app.row = 0;
+    app.move_item(1);
+    require(app.row == 1 && app.dirty && !app.undo_states.empty() &&
+                before != json_object_to_json_string(app.current_rows()),
+            "move step and enable undo");
+    app.history(false);
+    require(before == json_object_to_json_string(app.current_rows()), "undo move");
+    app.row = 0;
+    app.move_item(-1);
+    require(!app.redo_states.empty(), "no-op must not clear redo");
+    app.history(true);
+    require(before != json_object_to_json_string(app.current_rows()), "redo move");
+    app.history(false);
+
+    app.go("notes");
+    const auto history_size = app.undo_states.size();
+    const std::string valid = std::string(31998, 'a') + "á";
+    const std::string draft = valid + "!";
+    app.notes->text(draft.c_str());
+    app.go("tests");
+    require(app.page == "notes" && app.note_dirty && !app.task, "keep invalid notes");
+    app.resize(app.x(), app.y(), app.w() - 1, app.h());
+    app.resize(app.x(), app.y(), app.w() + 1, app.h());
+    app.save();
+    require(app.notes && !app.task && app.undo_states.size() == history_size &&
+                !app.redo_states.empty() && strstr(app.status->label(), "32.000"),
+            "refuse save and preserve history");
+    char *text = app.notes->text();
+    bool preserved = draft == text;
+    free(text);
+    require(preserved, "keep the complete UTF-8 draft on resize");
+    app.notes->text(valid.c_str());
+    app.go("tests");
+    require(app.page == "tests" && !app.note_dirty &&
+                valid == bc_str(bc_get(app.project, "board"), "notes"),
+            "apply exactly 32000 bytes");
+    app.history(false);
+}
+
 static void grid_check(Studio &app) {
     auto *g = app.grid;
     require(g && g->items.size() >= 3, "3 rows required");
@@ -129,6 +170,7 @@ static int ui_check(Studio &app, const char *output) {
         tick();
         grid_check(app);
         capture(&app, std::string(output) + "/steps.png");
+        check_edits(app);
         for (const char *page : {"overview", "devices", "signals", "documents", "notes", "tests"}) {
             app.go(page);
             tick();
@@ -186,8 +228,10 @@ static int ui_check(Studio &app, const char *output) {
             require(device_form.result && bc_num(device_form.result, "output_mask") == 2,
                     "pin mask normalized");
         }
-        char simroot[] = "/tmp/bpcb-studio-ui-XXXXXX";
-        require(mkdtemp(simroot) != nullptr, "simulation temp");
+        // Mesmo uma falha no meio do ensaio deve liberar só a pasta desta simulação.
+        char simroot[4096];
+        require(bs_temp_dir(simroot, "ui", &e) == 0, "simulation temp");
+        std::unique_ptr<char, decltype(&bs_remove_temp)> simulation_dir(simroot, bs_remove_temp);
         std::string project_file = std::string(simroot) + "/demo.bpcb",
                     package = std::string(simroot) + "/demo.bancada";
         json_object *demo = bs_example();
@@ -203,6 +247,8 @@ static int ui_check(Studio &app, const char *output) {
         json_object_put(demo);
         {
             Simulation sim(simroot, "exemplo_divisor", "divisor");
+            // A partir daqui o destrutor de Simulation é responsável pela pasta.
+            simulation_dir.release();
             sim.show();
             for (int n = 0; n < 1000 && sim.job; n++) {
                 tick(.01);
@@ -218,6 +264,9 @@ static int ui_check(Studio &app, const char *output) {
             require(sim.chart->series.size() == 3 &&
                         sim.variables.find("u_mid") != std::string::npos,
                     "simulation plots and variables");
+            // Quatro etapas e o encerramento, sem uma linha extra por atualização de variáveis.
+            auto &trace = sim.trace->buffer;
+            require(trace.count_lines(0, trace.length()) == 5, "one line per simulation step");
             sim.chart_window->show();
             tick();
             const double trajectory[] = {0, .1, .24, .245, .25};
@@ -235,8 +284,19 @@ static int ui_check(Studio &app, const char *output) {
             capture(sim.chart_window, std::string(output) + "/simulation-graph.png");
             sim.chart_window->hide();
             capture(&sim, std::string(output) + "/simulation.png");
+            json_object *visit = json_tokener_parse("{\"message\":\"Etapa repetida\"}");
+            sim.status_event(visit);
+            sim.status_event(visit);
+            json_object_object_add(visit, "step_id", json_object_new_string("teste"));
+            json_object_object_add(visit, "variables", json_object_new_object());
+            json_object_object_add(visit, "message", json_object_new_string("Erro de exemplo"));
+            sim.status_event(visit);
+            json_object_put(visit);
+            require(trace.count_lines(0, trace.length()) == 8,
+                    "repeated visits and failure remain visible");
             sim.hide();
         }
+        require(access(simroot, F_OK) < 0 && errno == ENOENT, "simulation folder removed");
         std::string svg = std::string(output) + "/test-document.svg";
         FILE *source = fopen(svg.c_str(), "w");
         require(source, "SVG fixture");
@@ -406,17 +466,22 @@ static int ui_check(Studio &app, const char *output) {
             require(frame.result, "frame form save");
             json_object_put(step);
         }
+        char debugroot[4096];
         {
-            char debugroot[4096];
             require(bs_temp_dir(debugroot, "qa_debug", &e) == 0, e.text);
+            std::unique_ptr<char, decltype(&bs_remove_temp)> debug_dir(debugroot, bs_remove_temp);
             auto *demo = bs_example();
             std::string pkg = std::string(debugroot) + "/debug.bancada";
-            require(bs_export(demo, project_file.c_str(), app.worker.c_str(), pkg.c_str(), 1, &e) ==
-                        0,
-                    e.text);
+            // O projeto da primeira simulação já foi removido. Use a raiz desta sessão.
+            const std::string debug_project = std::string(debugroot) + "/debug.bpcb";
+            require(bs_save(debug_project.c_str(), demo, &e) == 0, "save debug project");
+            require(
+                bs_export(demo, debug_project.c_str(), app.worker.c_str(), pkg.c_str(), 1, &e) == 0,
+                e.text);
             require(bc_install(debugroot, pkg.c_str(), nullptr, &e) == 0, e.text);
             auto *steps = bc_get(bs_find(bc_get(demo, "tests"), "divisor"), "steps");
             Simulation sim(debugroot, "exemplo_divisor", "divisor", true, steps);
+            debug_dir.release();
             json_object_put(demo);
             sim.show();
             for (int n = 0; n < 500 && !sim.debug_pending; n++) {
@@ -464,6 +529,8 @@ static int ui_check(Studio &app, const char *output) {
             capture(&sim, std::string(output) + "/depurador-concluido.png");
             sim.hide();
         }
+        require(access(debugroot, F_OK) < 0 && errno == ENOENT, "debug folder removed");
+        require(access(simroot, F_OK) < 0 && errno == ENOENT, "simulation folder not recreated");
         app.hide();
         puts("PASS: GUI navigation, actual clicks, partial redraw, forms, minimum size and dark "
              "theme.");

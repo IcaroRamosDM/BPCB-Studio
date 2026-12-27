@@ -233,7 +233,11 @@ int bs_form(const char *kind, json_object *raw, json_object **out, bc_error *e) 
                                        ? json_object_new_int64((int64_t)x)
                                        : json_object_new_double(x));
         } else {
-            if (strlen(s) > 32000 || (!strcmp(type, "id") && !bs_identifier(s))) {
+            if (strlen(s) > 32000) {
+                bc_fail(e, "%s: o limite é de 32.000 bytes.", title);
+                goto done;
+            }
+            if (!strcmp(type, "id") && !bs_identifier(s)) {
                 bc_fail(e, "%s: use letras sem acentos, numeros e sublinhado.", title);
                 goto done;
             }

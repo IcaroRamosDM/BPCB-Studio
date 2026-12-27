@@ -36,7 +36,19 @@ int bs_save(const char *path, json_object *p, bc_error *e) {
     if (bs_shape(p, e) < 0 || parent(path, dir, e) < 0)
         return -1;
     json_object *current = bc_clone(p);
+    if (!current)
+        return bc_fail(e, "Não foi possível preparar a cópia do projeto.");
     json_object_object_add(current, "schema", json_object_new_int(bs_project_schema(p)));
+    /* Verifique o limite de leitura com a mesma representação usada por bc_write_json. */
+    const char *encoded = json_object_to_json_string_ext(current, JSON_C_TO_STRING_PRETTY);
+    if (!encoded) {
+        json_object_put(current);
+        return bc_fail(e, "Não foi possível converter o projeto para JSON.");
+    }
+    if (strlen(encoded) > 8 * 1024 * 1024) {
+        json_object_put(current);
+        return bc_fail(e, "O projeto excede 8 MiB. Reduza o conteúdo antes de salvar.");
+    }
     int rc = bc_write_json(path, current, e);
     json_object_put(current);
     return rc;

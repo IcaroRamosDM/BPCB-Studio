@@ -32,6 +32,9 @@ extern char **environ;
 #include <FL/fl_draw.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <fontconfig/fontconfig.h>
+#ifdef BS_XFT_SESSION
+#include "font_session.h"
+#endif
 #include <algorithm>
 #include <charconv>
 #include <functional>
@@ -122,29 +125,38 @@ struct Studio : Fl_Double_Window {
         note_editor = nullptr;
     }
 
-    void apply_notes() {
-        if (!notes || !note_dirty || !project)
-            return;
+    bool apply_notes() {
+        if (!note_dirty)
+            return true;
+        if (!notes || !project)
+            return false;
         char *txt = notes->text();
         json_object *b = bc_clone(bc_get(project, "board"));
         json_object_object_add(b, "notes", json_object_new_string(txt));
         free(txt);
-        checkpoint();
+        // Só altere o histórico quando o rascunho puder ser aplicado por inteiro.
         bc_error e = {{0}};
-        if (bs_put(project, "board", "", -1, b, &e) < 0)
-            message("Revisar notas", e.text);
-        else {
-            dirty = true;
-            note_dirty = false;
-        }
+        json_object *normalized = nullptr;
+        int result = bs_form("board", b, &normalized, &e);
         json_object_put(b);
+        if (result < 0) {
+            say(e.text);
+            if (note_editor)
+                note_editor->take_focus();
+            return false;
+        }
+        checkpoint();
+        json_object_object_add(project, "board", normalized);
+        dirty = true;
+        note_dirty = false;
+        return true;
     }
 
     bool discard() {
-        apply_notes();
-        return !dirty || question("Descartar alterações não salvas?",
-                                  "Há alterações neste projeto. Clique em Cancelar para salvá-las "
-                                  "antes, ou em Continuar para descartá-las.");
+        return (!dirty && !note_dirty) ||
+               question("Descartar alterações não salvas?",
+                        "Há alterações neste projeto. Clique em Cancelar para salvá-las "
+                        "antes, ou em Continuar para descartá-las.");
     }
 
     void close_requested() {
@@ -161,7 +173,8 @@ struct Studio : Fl_Double_Window {
     void go(const std::string &p) {
         if (busy())
             return;
-        apply_notes();
+        if (!apply_notes())
+            return;
         page = p;
         row = -1;
         render();
@@ -281,7 +294,8 @@ struct Studio : Fl_Double_Window {
     void save() {
         if (!project || busy())
             return;
-        apply_notes();
+        if (!apply_notes())
+            return;
         std::string f = path;
         if (f.empty())
             f = FilePicker::pick("Salvar projeto BPCB Studio", start_folder(), "project", true);
@@ -320,7 +334,8 @@ struct Studio : Fl_Double_Window {
     void validate() {
         if (!project || busy())
             return;
-        apply_notes();
+        if (!apply_notes())
+            return;
         launch("validate", "", [this](json_object *r) {
             if (!json_object_array_length(r)) {
                 message("Projeto válido",
@@ -336,7 +351,8 @@ struct Studio : Fl_Double_Window {
     bool ready() {
         if (!project)
             return false;
-        apply_notes();
+        if (!apply_notes())
+            return false;
         if (path.empty()) {
             message("Salve o projeto", "Clique em Salvar e escolha um nome para o projeto .bpcb "
                                        "antes de exportar ou simular.");
@@ -501,13 +517,17 @@ struct Studio : Fl_Double_Window {
     }
 
     void move_item(int dir) {
-        if (busy() || row < 0)
+        if (busy() || row < 0 || (dir != -1 && dir != 1))
+            return;
+        auto *rows = current_rows();
+        const size_t count = rows ? json_object_array_length(rows) : 0;
+        if ((size_t)row >= count || (dir < 0 ? row == 0 : (size_t)row + 1 >= count))
             return;
         checkpoint();
-        if (bs_move(current_rows(), row, dir) == 0) {
+        if (bs_move(rows, row, dir) == 0) {
             row += dir;
             dirty = true;
-            refresh_rows();
+            render();
             grid->select_row(row);
         }
     }
@@ -737,7 +757,13 @@ struct Studio : Fl_Double_Window {
     }
 
     void render() {
-        release_notes();
+        // A troca de tema e o redimensionamento recriam o editor, não o rascunho.
+        if (notes && note_dirty && page == "notes") {
+            if (note_editor)
+                note_editor->buffer(nullptr);
+            note_editor = nullptr;
+        } else
+            release_notes();
         clear();
         header = sidebar = body = footer = nullptr;
         grid = nullptr;
@@ -752,7 +778,6 @@ struct Studio : Fl_Double_Window {
         int right = w() - 24;
         new Action(right - 142, 24, 142, 36, dark ? "Tema escuro" : "Tema claro", [this] {
             later([this] {
-                apply_notes();
                 dark = !dark;
                 colors();
                 render();
@@ -884,8 +909,19 @@ struct Studio : Fl_Double_Window {
                      "Orientações adicionais para quem executar os testes. O indicador ● aparece "
                      "somente quando há notas.",
                      14, pal.muted);
-            notes = new Fl_Text_Buffer();
-            notes->text(bc_str(bc_get(project, "board"), "notes"));
+            if (!notes) {
+                notes = new Fl_Text_Buffer();
+                notes->text(bc_str(bc_get(project, "board"), "notes"));
+                notes->add_modify_callback(
+                    [](int, int a, int d, int, const char *, void *ctx) {
+                        if (a || d) {
+                            auto *studio = static_cast<Studio *>(ctx);
+                            studio->note_dirty = true;
+                            studio->say("Alterações não salvas.");
+                        }
+                    },
+                    this);
+            }
             note_editor = new Fl_Text_Editor(240, 252, w() - 264, h() - 394);
             note_editor->buffer(notes);
             note_editor->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
@@ -894,17 +930,11 @@ struct Studio : Fl_Double_Window {
             note_editor->textcolor(pal.ink);
             note_editor->textfont(FL_HELVETICA);
             note_editor->textsize(15);
-            note_dirty = false;
-            notes->add_modify_callback(
-                [](int, int a, int d, int, const char *, void *ctx) {
-                    if (a || d)
-                        ((Studio *)ctx)->note_dirty = true;
-                },
-                this);
             new Action(
                 w() - 218, h() - 126, 194, 36, "Aplicar notas",
                 [this] {
-                    apply_notes();
+                    if (!apply_notes())
+                        return;
                     render();
                     say("Notas aplicadas. Salve o projeto para persistir.");
                 },
@@ -1000,10 +1030,11 @@ struct Studio : Fl_Double_Window {
         body->end();
         footer = new Fl_Group(0, h() - 64, w(), 64);
         footer->resizable(nullptr);
-        status = ui_label(18, h() - 45, w() - 700, 38,
-                          project ? (dirty ? "Alterações não salvas." : "Projeto salvo.")
-                                  : "Pronto para criar uma bancada.",
-                          13, pal.muted);
+        status =
+            ui_label(18, h() - 45, w() - 700, 38,
+                     project ? ((dirty || note_dirty) ? "Alterações não salvas." : "Projeto salvo.")
+                             : "Pronto para criar uma bancada.",
+                     13, pal.muted);
         auto *v = new Action(w() - 512, h() - 50, 140, 36, "Validar", [this] {
             validate();
         });
@@ -1033,8 +1064,6 @@ struct Studio : Fl_Double_Window {
 
     void resize(int x, int y, int w, int h) override {
         bool size = w != this->w() || h != this->h();
-        if (size)
-            apply_notes();
         Fl_Double_Window::resize(x, y, w, h);
         if (size && header && !task)
             render();
@@ -1052,7 +1081,15 @@ int main(int argc, char **argv) {
     });
     setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");
-    FcInit();
+#ifdef BS_XFT_SESSION
+    FontSession fonts;
+    if (!fonts.ready()) {
+#else
+    if (!FcInit()) {
+#endif
+        std::fputs("Não foi possível iniciar as fontes do BPCB Studio.\n", stderr);
+        return 1;
+    }
     Fl::scheme("gtk+");
     Fl::lock();
     Fl_Tooltip::disable();

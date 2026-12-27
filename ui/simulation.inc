@@ -88,7 +88,7 @@ struct Simulation : Fl_Double_Window {
             "Simulação pausada. Avançar executa uma etapa; Continuar respeita os pontos marcados.");
     }
 
-    std::string root, log;
+    std::string root, last_step_message;
     TextPanel *trace;
     Grid *results;
     Action *finish, *graph_button = nullptr, *variables_button = nullptr, *debug_inspect = nullptr;
@@ -443,6 +443,26 @@ struct Simulation : Fl_Double_Window {
                 rc ? e.text : chooser.filename());
     }
 
+    void status_event(json_object *event) {
+        const std::string message = bc_str(event, "message");
+        const char *step = bc_str(event, "step_id");
+        auto *values = bc_get(event, "variables");
+        state->copy_label(message.c_str());
+        if (values) {
+            variables = std::string("Etapa: ") + step + "\n" +
+                        json_object_to_json_string_ext(values, JSON_C_TO_STRING_PRETTY);
+        }
+
+        // O motor repete o título ao enviar as variáveis finais. Uma nova
+        // execução da mesma etapa e um erro com outra mensagem devem aparecer.
+        if (!values || !*step || message != last_step_message)
+            append(message);
+        if (values)
+            last_step_message.clear();
+        else
+            last_step_message = message;
+    }
+
     void events() {
         if (!job)
             return;
@@ -460,12 +480,7 @@ struct Simulation : Fl_Double_Window {
                 }
                 refresh_graph();
             } else if (type == "status") {
-                if (bc_get(e, "variables"))
-                    variables = std::string("Etapa: ") + bc_str(e, "step_id") + "\n" +
-                                json_object_to_json_string_ext(bc_get(e, "variables"),
-                                                               JSON_C_TO_STRING_PRETTY);
-                state->copy_label(bc_str(e, "message"));
-                append(bc_str(e, "message"));
+                status_event(e);
             } else if (type == "confirm") {
                 if (debugging && json_object_get_boolean(bc_get(e, "debug")))
                     debug_event(e);

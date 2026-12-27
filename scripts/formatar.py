@@ -115,9 +115,7 @@ def find_tool(name, local_path, environment_variable):
         local_path = packaged
     path = override or (str(local_path) if local_path.is_file() else shutil.which(name))
     if not path:
-        raise RuntimeError(
-            f"{name} ausente. Use {environment_variable} para informar seu caminho."
-        )
+        raise RuntimeError(f"{name} ausente. Use {environment_variable} para informar seu caminho.")
     return [path]
 
 

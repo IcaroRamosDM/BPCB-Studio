@@ -19,7 +19,8 @@
     void history(bool redo) {
         if (busy() || !project)
             return;
-        apply_notes();
+        if (!apply_notes())
+            return;
         auto &from = redo ? redo_states : undo_states;
         auto &to = redo ? undo_states : redo_states;
         if (from.empty())
@@ -131,7 +132,8 @@
     void reuse() {
         if (busy() || !project)
             return;
-        apply_notes();
+        if (!apply_notes())
+            return;
         std::string file =
             FilePicker::pick("Reaproveitar teste de outro projeto", start_folder(), "project");
         if (file.empty())
@@ -213,7 +215,8 @@
     void backup() {
         if (busy() || !project)
             return;
-        apply_notes();
+        if (!apply_notes())
+            return;
         if (path.empty()) {
             message("Salve o projeto", "Salve o projeto antes de criar uma cópia com documentos.");
             return;
@@ -277,7 +280,8 @@
     void manual() {
         if (busy() || !project)
             return;
-        apply_notes();
+        if (!apply_notes())
+            return;
         auto file =
             artifact_file("Gerar manual da bancada", "PDF\t*.pdf", "manual-bancada.pdf", true);
         if (file.empty())

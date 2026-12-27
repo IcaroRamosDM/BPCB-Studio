@@ -372,6 +372,54 @@ static void job_wait(const char *root, const char *id, int cancel) {
     bc_job_free(j);
 }
 
+static void test_save_boundary(void) {
+    const size_t limit = 8 * 1024 * 1024;
+    char root[4096], path[4096];
+    bc_error error = {{0}};
+    CHECK(bs_temp_dir(root, "save", &error) == 0);
+    CHECK(bc_path(path, sizeof path, root, "limit.bpcb", &error) == 0);
+    json_object *project = bs_example();
+    json_object *steps = bs_rows(project, "step", "divisor");
+    CHECK(steps != NULL);
+    const size_t first = json_object_array_length(steps);
+    const size_t messages = 280;
+    for (size_t i = 0; i < messages; i++) {
+        char id[32];
+        snprintf(id, sizeof id, "message_%u", (unsigned)i);
+        json_object *item = step(id, "message");
+        str(item, "message", "");
+        json_object_array_add(steps, item);
+    }
+    /* Account for the final schema and indentation before filling the text fields. */
+    json_object_object_add(project, "schema", json_object_new_int(bs_project_schema(project)));
+    size_t size = strlen(json_object_to_json_string_ext(project, JSON_C_TO_STRING_PRETTY));
+    CHECK(size < limit);
+    char message[32000];
+    memset(message, 'a', sizeof message);
+    const size_t length = (limit - size) / messages;
+    const size_t extra = (limit - size) % messages;
+    CHECK(length + 1 <= sizeof message);
+    for (size_t i = 0; i < messages; i++) {
+        json_object *item = json_object_array_get_idx(steps, first + i);
+        json_object_object_add(item, "message",
+                               json_object_new_string_len(message, (int)length + (i < extra)));
+    }
+    CHECK(strlen(json_object_to_json_string_ext(project, JSON_C_TO_STRING_PRETTY)) == limit);
+    CHECK(bs_save(path, project, &error) == 0);
+    json_object *previous = bs_load(path, &error);
+    CHECK(previous != NULL && json_object_equal(previous, project));
+    json_object *last = json_object_array_get_idx(steps, first + messages - 1);
+    json_object_object_add(last, "message", json_object_new_string_len(message, (int)length + 1));
+    CHECK(strlen(json_object_to_json_string_ext(project, JSON_C_TO_STRING_PRETTY)) == limit + 1);
+    CHECK(bs_save(path, project, &error) < 0);
+    json_object *restored = bs_load(path, &error);
+    CHECK(restored != NULL && json_object_equal(restored, previous));
+    json_object_put(restored);
+    json_object_put(previous);
+    json_object_put(project);
+    bs_remove_temp(root);
+}
+
 static void test_package(const char *worker) {
     bc_error e = {{0}};
     char root[4096];
@@ -437,6 +485,7 @@ int main(int argc, char **argv) {
     test_engine();
     test_evolution();
     test_continuity();
+    test_save_boundary();
     test_package(argv[1]);
     printf("PASS: %u verificações do núcleo, executor e pacote.\n", checks);
     return 0;

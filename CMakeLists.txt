@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(bpcb_studio VERSION 0.6.0 LANGUAGES C CXX)
+project(bpcb_studio VERSION 0.6.1 LANGUAGES C CXX)
 include(cmake/EmbedCatalogs.cmake)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -86,6 +86,23 @@ find_package(FLTK 1.4 CONFIG REQUIRED)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
 add_executable(bpcb_studio ui/main.cpp)
 target_link_libraries(bpcb_studio PRIVATE studio_core fltk::fltk fltk::images PkgConfig::FONTCONFIG)
+# Limite o controle das referências Xft ao backend e à versão ensaiados.
+get_target_property(fltk_type fltk::fltk TYPE)
+get_target_property(fltk_links fltk::fltk INTERFACE_LINK_LIBRARIES)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux"
+   AND fltk_type STREQUAL "STATIC_LIBRARY"
+   AND FLTK_VERSION VERSION_EQUAL "1.4.5"
+   AND fltk_links MATCHES "Xft"
+   AND NOT fltk_links MATCHES "wayland|pango"
+)
+    pkg_check_modules(XFT REQUIRED IMPORTED_TARGET xft)
+    target_sources(bpcb_studio PRIVATE ui/font_session.cpp)
+    target_compile_definitions(bpcb_studio PRIVATE BS_XFT_SESSION)
+    target_link_libraries(bpcb_studio PRIVATE PkgConfig::XFT)
+    target_link_options(
+        bpcb_studio PRIVATE "LINKER:--wrap=XftFontOpenPattern" "LINKER:--wrap=XftFontClose"
+    )
+endif()
 add_dependencies(bpcb_studio bpcb_sequence)
 include(CTest)
 if(BUILD_TESTING)

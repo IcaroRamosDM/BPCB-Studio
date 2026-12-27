@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 #define BS_SCHEMA 3
-#define BS_VERSION "0.6.0"
+#define BS_VERSION "0.6.1"
 #ifdef _WIN32
 #define BS_WORKER_NAME "bpcb_sequence.exe"
 #define BS_PLATFORM_LABEL "Windows x64"
