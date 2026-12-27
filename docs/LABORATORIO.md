@@ -1,6 +1,9 @@
-Atualização 0.6.0 (17/10/2026): consulte [WORKBENCH.md](WORKBENCH.md) para mapas, quadros UART e o novo fluxo. O contexto anterior abaixo permanece como histórico.
+# Laboratório · BPCB Studio 0.6.2
 
-# Laboratório BPCB Studio 0.5.0
+Para começar, siga o [exemplo sem placa](../HOW_TO_USE.md). Consulte o
+[guia atual](WORKBENCH.md) para os mapas e quadros UART disponíveis desde 0.6.0.
+
+## Referência histórica da versão 0.5.0
 
 Use o Studio para editar o projeto `.bpcb` e exportar o pacote `.bancada`. Os blocos do laboratório exigem o executor BPCB 0.15 ou posterior.
 

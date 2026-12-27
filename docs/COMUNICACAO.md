@@ -1,4 +1,7 @@
-# Comunicação no Studio 0.4.0
+# Comunicação · BPCB Studio 0.6.2
+
+Este guia cobre os recursos introduzidos na versão 0.4.0.
+Para experimentar sem equipamento, siga o [exemplo de simulação](../HOW_TO_USE.md).
 
 O Studio continua separado do BPCB. Ele edita projetos `.bpcb`, simula e exporta
 `.bancada`; o BPCB escolhe o adaptador e executa na placa. O botão **Simular** e o

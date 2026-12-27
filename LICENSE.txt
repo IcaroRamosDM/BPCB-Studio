@@ -1,0 +1,20 @@
+BPCB Studio — aviso de direitos autorais
+Copyright © 2026 Ícaro Ramos Rodrigues dos Santos.
+
+Esta edição não inclui uma licença geral de uso, modificação ou
+redistribuição do código e dos materiais próprios de BPCB Studio.
+Para solicitar autorização ou esclarecer as condições de uso, escreva para
+icaroelt@gmail.com. Este aviso preserva as permissões já concedidas.
+
+Os componentes de terceiros mantêm suas próprias licenças e avisos.
+
+English
+This edition does not include a general license to use, modify or redistribute
+the author's BPCB Studio code and materials. Contact icaroelt@gmail.com
+for permission. Existing permissions and third-party licenses remain unchanged.
+
+Español
+Esta edición no incluye una licencia general de uso, modificación o
+redistribución del código y los materiales propios de BPCB Studio.
+Para solicitar autorización, escribe a icaroelt@gmail.com. Se mantienen
+los permisos previos y las licencias de terceros.

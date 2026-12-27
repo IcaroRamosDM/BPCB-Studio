@@ -6,6 +6,8 @@ Editor de projetos de testes para PCBs. Produz arquivos `.bancada` que são inst
 
 Na versão 0.6.2, você monta uma sequência no editor, escolhe os canais e simula cada etapa antes de exportar o pacote para o BPCB.
 
+[Primeira simulação](HOW_TO_USE.md) · [English](HOW_TO_USE.md#english) · [Español](HOW_TO_USE.md#español) · [Direitos e contato](LICENSE.txt)
+
 ## Compilar no Linux
 
 Requer Python 3.12+, CMake 3.20+, compiladores C17/C++17 e as bibliotecas de
