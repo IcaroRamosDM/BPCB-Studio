@@ -14,9 +14,9 @@ int bs_comparison_fields(json_object *step, bc_error *error) {
         return 0;
     json_object *value = NULL;
     if (json_object_object_get_ex(step, "comm_expect", &value) && !intact_text(value))
-        return bc_fail(error, "%s", BS_INVALID_EXPECTATION);
+        return bc_fail(error, "%s", bs_text(BS_INVALID_EXPECTATION));
     if (json_object_object_get_ex(step, "comm_mask", &value) && !intact_text(value))
-        return bc_fail(error, "%s", BS_INVALID_MASK);
+        return bc_fail(error, "%s", bs_text(BS_INVALID_MASK));
     return 0;
 }
 
@@ -35,19 +35,19 @@ int bs_comparison_read(json_object *operation, bs_comparison *comparison, bc_err
     comparison->length = 0;
     if (!json_object_object_get_ex(operation, "expect", &expect)) {
         if (has_mask)
-            return bc_fail(error, "%s", BS_MASK_WITHOUT_EXPECTATION);
+            return bc_fail(error, "%s", bs_text(BS_MASK_WITHOUT_EXPECTATION));
         return 0;
     }
     json_object *read = bc_get(operation, "read");
     int64_t length = json_object_get_int64(read);
     if (!json_object_is_type(read, json_type_int) || length < 1 || length > BC_COMM_MAX ||
         !parse_bytes(expect, comparison->expected, (size_t)length))
-        return bc_fail(error, "%s", BS_INVALID_EXPECTATION);
+        return bc_fail(error, "%s", bs_text(BS_INVALID_EXPECTATION));
 
     comparison->length = (size_t)length;
     if (has_mask) {
         if (!parse_bytes(mask, comparison->mask, comparison->length))
-            return bc_fail(error, "%s", BS_INVALID_MASK);
+            return bc_fail(error, "%s", bs_text(BS_INVALID_MASK));
     } else
         memset(comparison->mask, 0xff, comparison->length);
 
@@ -64,7 +64,7 @@ int bs_comparison_read(json_object *operation, bs_comparison *comparison, bc_err
     for (size_t i = 0; i < comparison->length; i++)
         if (comparison->mask[i])
             return 0;
-    return bc_fail(error, "%s", BS_EMPTY_COMPARISON);
+    return bc_fail(error, "%s", bs_text(BS_EMPTY_COMPARISON));
 }
 
 json_object *bs_replay_operation(json_object *capture, json_object *operation, json_object *fault,

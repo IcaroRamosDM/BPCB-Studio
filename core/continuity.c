@@ -377,9 +377,10 @@ int bs_manual(json_object *p, const char *output, bc_error *e) {
     GString *s = g_string_new("");
     g_string_append_printf(
         s,
-        "MANUAL DA BANCADA\n%s · %s\nVersão do procedimento: %s · BPCB Studio %s\nAutor: "
-        "%s\n\nPREPARAÇÃO E CONEXÕES\n%s\n\nNOTAS\n%s\n\nROTEIRO DA SESSÃO\n%s\n%s\nCada teste "
-        "requer início manual no BPCB.\n\nCOMPONENTES\n",
+        bs_text(
+            "MANUAL DA BANCADA\n%s · %s\nVersão do procedimento: %s · BPCB Studio %s\nAutor: "
+            "%s\n\nPREPARAÇÃO E CONEXÕES\n%s\n\nNOTAS\n%s\n\nROTEIRO DA SESSÃO\n%s\n%s\nCada teste "
+            "requer início manual no BPCB.\n\nCOMPONENTES\n"),
         bc_str(b, "pcb"), bc_str(b, "revision"), bc_str(b, "version"), BS_VERSION,
         bc_str(b, "author"), bc_str(b, "connections"), bc_str(b, "notes"),
         bc_str(b, "session_title"), bc_str(b, "session_order"));
@@ -390,26 +391,30 @@ int bs_manual(json_object *p, const char *output, bc_error *e) {
                                bc_str(v, "description"));
     }
     a = bc_get(p, "signals");
-    g_string_append(s, "\nPONTOS E CANAIS\n");
+    g_string_append(s, bs_text("\nPONTOS E CANAIS\n"));
     for (size_t i = 0; i < json_object_array_length(a); i++) {
         json_object *v = json_object_array_get_idx(a, i);
-        g_string_append_printf(
-            s, "%s: %s / referência %s · %s canal %.0f · faixa %.8g..%.8g %s · encerramento %.8g\n",
-            bc_str(v, "label"), bc_str(v, "location"), bc_str(v, "return"), bc_str(v, "device"),
-            bc_num(v, "channel"), bc_num(v, "min"), bc_num(v, "max"), bc_str(v, "unit"),
-            bc_num(v, "safe"));
+        g_string_append_printf(s,
+                               bs_text("%s: %s / referência %s · %s canal %.0f · faixa %.8g..%.8g "
+                                       "%s · encerramento %.8g\n"),
+                               bc_str(v, "label"), bc_str(v, "location"), bc_str(v, "return"),
+                               bc_str(v, "device"), bc_num(v, "channel"), bc_num(v, "min"),
+                               bc_num(v, "max"), bc_str(v, "unit"), bc_num(v, "safe"));
     }
     a = bc_get(p, "tests");
+    json_object *test_options = bs_display_catalog("test");
     for (size_t i = 0; i < json_object_array_length(a); i++) {
         json_object *t = json_object_array_get_idx(a, i);
         g_string_append_printf(
-            s, "\nTESTE %zu — %s (%s)\nModo: %s · limite %.8g s\n%s\n\n%s\n\nESPERADO\n%s\n", i + 1,
-            bc_str(t, "title"), bc_str(t, "id"), bc_str(t, "mode"), bc_num(t, "timeout"),
+            s,
+            bs_text("\nTESTE %zu — %s (%s)\nModo: %s · limite %.8g s\n%s\n\n%s\n\nESPERADO\n%s\n"),
+            i + 1, bc_str(t, "title"), bc_str(t, "id"),
+            bs_choice_label(test_options, "mode", bc_str(t, "mode")), bc_num(t, "timeout"),
             bc_str(t, "purpose"), bc_str(t, "instructions"), bc_str(t, "expected"));
         const char *groups[] = {"parameters", "formulas", "steps"},
                    *kinds[] = {"parameter", "formula", "step"};
         for (unsigned k = 0; k < 3; k++) {
-            json_object *items = bc_get(t, groups[k]), *cat = bs_catalog(kinds[k]);
+            json_object *items = bc_get(t, groups[k]), *cat = bs_display_catalog(kinds[k]);
             for (size_t j = 0; j < json_object_array_length(items); j++) {
                 json_object *item = json_object_array_get_idx(items, j);
                 g_string_append_printf(s, "\n%s %zu (%s)\n", bs_kind_label(kinds[k]), j + 1,
@@ -423,16 +428,25 @@ int bs_manual(json_object *p, const char *output, bc_error *e) {
                         json_object_is_type(v, json_type_string)
                             ? json_object_get_string(v)
                             : json_object_to_json_string_ext(v, JSON_C_TO_STRING_PLAIN);
-                    if (*text)
-                        g_string_append_printf(s, "%s: %s\n", bc_str(f, "label"), text);
+                    if (!strcmp(bc_str(f, "type"), "choice"))
+                        text = bs_choice_label(cat, bc_str(f, "key"), text);
+                    else if (json_object_is_type(v, json_type_boolean))
+                        text = bs_text(json_object_get_boolean(v) ? "Sim" : "Não");
+                    if (*text) {
+                        const char *caption = bc_str(f, "label");
+                        g_string_append_printf(s, "%s%s%s\n", caption,
+                                               g_str_has_suffix(caption, "?") ? " " : ": ", text);
+                    }
                 }
             }
             json_object_put(cat);
         }
     }
-    g_string_append(s, "\nEste manual descreve o procedimento cadastrado. Simulação não confirma "
-                       "tensões, conexões ou comportamento físico. Leituras fora da faixa são "
-                       "registradas e interrompem a sequência.\n");
+    json_object_put(test_options);
+    g_string_append(
+        s, bs_text("\nEste manual descreve o procedimento cadastrado. Simulação não confirma "
+                   "tensões, conexões ou comportamento físico. Leituras fora da faixa são "
+                   "registradas e interrompem a sequência.\n"));
     char temp[4096], pdf[4096];
     int rc = -1;
     if (bs_temp_dir(temp, "manual", e) == 0) {

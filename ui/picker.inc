@@ -219,9 +219,13 @@ struct FilePicker : Fl_Double_Window {
         chooser.directory(start.c_str());
         chooser.type(save ? Fl_Native_File_Chooser::BROWSE_SAVE_FILE
                           : Fl_Native_File_Chooser::BROWSE_FILE);
-        chooser.filter(!strcmp(filter, "project")   ? "Projeto BPCB Studio\t*.bpcb"
-                       : !strcmp(filter, "package") ? "Bancada\t*.bancada"
-                                                    : "Documentos\t*.{pdf,svg}");
+        chooser.filter(!strcmp(filter, "project")
+                           ? tr("Projeto BPCB Studio\t*.bpcb", "BPCB Studio project\t*.bpcb",
+                                "Proyecto BPCB Studio\t*.bpcb")
+                       : !strcmp(filter, "package")
+                           ? tr("Bancada\t*.bancada", "Test bench\t*.bancada", "Banco\t*.bancada")
+                           : tr("Documentos\t*.{pdf,svg}", "Documents\t*.{pdf,svg}",
+                                "Documentos\t*.{pdf,svg}"));
         if (save)
             chooser.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM |
                             Fl_Native_File_Chooser::USE_FILTER_EXT);

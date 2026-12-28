@@ -13,7 +13,7 @@
 static void issue(json_object *a, const char *place, const char *text) {
     json_object *v = json_object_new_object();
     json_object_object_add(v, "where", json_object_new_string(place));
-    json_object_object_add(v, "message", json_object_new_string(text));
+    json_object_object_add(v, "message", json_object_new_string(bs_text(text)));
     json_object_array_add(a, v);
 }
 
@@ -71,7 +71,7 @@ static void number_fields(json_object *issues, const char *kind, json_object *o,
 static void field(json_object *issues, const char *where, json_object *o, const char *k) {
     if (!*bc_str(o, k)) {
         char s[200];
-        snprintf(s, sizeof s, "Preencha o campo %s.", k);
+        snprintf(s, sizeof s, bs_text("Preencha o campo %s."), k);
         issue(issues, where, s);
     }
 }

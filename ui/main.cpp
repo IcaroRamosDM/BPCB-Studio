@@ -49,9 +49,9 @@ extern char **environ;
 #include <unistd.h>
 #include <clocale>
 
+#include "language.h"
 #include "frame_editor.h"
 #include "platform.inc"
-#include "language.h"
 #include "widgets.inc"
 #include "picker.inc"
 #include "form.inc"
@@ -109,8 +109,6 @@ struct Studio : Fl_Double_Window {
     explicit Studio(bool checking = false)
         : Fl_Double_Window(1280, 820, "BPCB Studio"), testing(checking) {
         xclass("bpcb-studio");
-        if (!testing)
-            preferences(false);
         colors();
         color(pal.bg);
         size_range(1020, 700);
@@ -449,15 +447,28 @@ struct Studio : Fl_Double_Window {
     void export_package() {
         if (busy() || !ready())
             return;
-        std::string f = FilePicker::pick("Exportar para o BPCB", start_folder(), "package", true);
+        std::string f =
+            FilePicker::pick(tr("Exportar para o BPCB", "Export to BPCB", "Exportar a BPCB"),
+                             start_folder(), "package", true);
         if (f.empty())
             return;
         launch("export", f, [f](json_object *) {
-            message("Bancada exportada",
-                    f + "\n\nO pacote inclui as etapas, o executor em C, os valores dos "
-                        "componentes e os documentos.\n\nNo BPCB, use Instalar bancada e selecione "
-                        "este arquivo. Plataforma de execução: " BS_PLATFORM_LABEL
-                        ". Para outro sistema, abra o .bpcb nesse sistema e exporte novamente.");
+            message(
+                tr("Bancada exportada", "Test bench exported", "Banco exportado"),
+                f +
+                    tr("\n\nO pacote inclui as etapas, o executor em C, os valores dos componentes "
+                       "e os documentos.\n\nNo BPCB, use Instalar bancada e selecione este "
+                       "arquivo. Plataforma de execução: ",
+                       "\n\nThis package includes the steps, the C runner, the component values "
+                       "and the documents.\n\nIn BPCB, select Install test bench and choose this "
+                       "file. Target platform: ",
+                       "\n\nEl paquete incluye los pasos, el ejecutor en C, los valores de los "
+                       "componentes y los documentos.\n\nEn BPCB, elige Instalar banco y "
+                       "selecciona este archivo. Plataforma de ejecución: ") +
+                    BS_PLATFORM_LABEL +
+                    tr(". Para outro sistema, abra o .bpcb nesse sistema e exporte novamente.",
+                       ". For another system, open the .bpcb file there and export it again.",
+                       ". Para otro sistema, abre el .bpcb en ese sistema y vuelve a exportarlo."));
         });
     }
 
@@ -469,8 +480,10 @@ struct Studio : Fl_Double_Window {
             test_id = bc_str(json_object_array_get_idx(tests, 0), "id");
         std::string selected = test_id;
         if (!bs_find(tests, selected.c_str())) {
-            message("Selecione um teste",
-                    "Abra Testes e etapas e selecione o teste que deseja simular.");
+            message(tr("Selecione um teste", "Select a test", "Elige una prueba"),
+                    tr("Abra Testes e etapas e selecione o teste que deseja simular.",
+                       "Open Tests and steps and select the test to simulate.",
+                       "Abre Pruebas y pasos y elige la prueba que quieres simular."));
             return;
         }
         launch("simulate", "", [this, selected, debug](json_object *r) {
@@ -546,7 +559,9 @@ struct Studio : Fl_Double_Window {
             json_object_object_add(
                 d, "source",
                 json_object_new_string((parent_path(path) + "/" + bc_str(old, "file")).c_str()));
-            json_object *v = Form::edit("document", project, d, "Descrição do documento");
+            json_object *v = Form::edit(
+                "document", project, d,
+                tr("Descrição do documento", "Document description", "Descripción del documento"));
             json_object_put(d);
             if (v) {
                 checkpoint();
@@ -562,10 +577,11 @@ struct Studio : Fl_Double_Window {
         json_object *test = bs_find(bc_get(project, "tests"), test_id.c_str());
         if (test)
             json_object_object_add(project, "editing_test", json_object_get(test));
-        const auto title =
-            !focus_field.empty()
-                ? tr("Editar comparação", "Edit comparison", "Editar comparación")
-                : std::string(add ? "Adicionar · " : "Editar · ") + bs_kind_label(kind.c_str());
+        const auto title = !focus_field.empty()
+                               ? tr("Editar comparação", "Edit comparison", "Editar comparación")
+                               : std::string(add ? tr("Adicionar · ", "Add · ", "Añadir · ")
+                                                 : tr("Editar · ", "Edit · ", "Editar · ")) +
+                                     bs_kind_label(kind.c_str());
         json_object *v = Form::edit(kind, project, d, title, focus_field);
         json_object_object_del(project, "editing_test");
         json_object_put(d);
@@ -574,7 +590,7 @@ struct Studio : Fl_Double_Window {
         checkpoint();
         bc_error e = {{0}};
         if (bs_put(project, kind.c_str(), test_id.c_str(), add ? -1 : row, v, &e) < 0)
-            message("Revisar item", e.text);
+            message(tr("Revisar item", "Review item", "Revisar elemento"), e.text);
         else {
             dirty = true;
             row = -1;
@@ -586,13 +602,20 @@ struct Studio : Fl_Double_Window {
     void remove_item() {
         if (busy() || !selected_item())
             return;
-        if (!question("Remover item?", "O item será retirado do projeto. As referências a ele "
-                                       "serão verificadas quando você clicar em Validar."))
+        if (!question(tr("Remover item?", "Remove item?", "¿Eliminar el elemento?"),
+                      tr("O item será retirado do projeto. As referências a ele serão verificadas "
+                         "quando você clicar em Validar.",
+                         "This removes the item from the project. Choose Validate to check "
+                         "references to it.",
+                         "Se eliminará el elemento del proyecto. Pulsa Validar para comprobar sus "
+                         "referencias.")))
             return;
         checkpoint();
         bc_error e = {{0}};
         if (bs_delete(project, current_kind().c_str(), test_id.c_str(), row, &e) < 0)
-            message("Não foi possível remover", e.text);
+            message(tr("Não foi possível remover", "Could not remove item",
+                       "No se pudo eliminar el elemento"),
+                    e.text);
         else {
             dirty = true;
             row = -1;
@@ -626,7 +649,7 @@ struct Studio : Fl_Double_Window {
         checkpoint();
         bc_error e = {{0}};
         if (bs_put(project, "board", "", -1, v, &e) < 0)
-            message("Revisar placa", e.text);
+            message(tr("Revisar placa", "Review board", "Revisar placa"), e.text);
         else {
             dirty = true;
             render();
@@ -641,8 +664,11 @@ struct Studio : Fl_Double_Window {
         json_object *d = add ? draft("test") : json_object_get(old);
         if (old)
             json_object_object_add(project, "editing_test", json_object_get(old));
-        json_object *v = Form::edit("test", project, d,
-                                    add ? "Que teste deseja criar?" : "Configuração do teste");
+        json_object *v = Form::edit(
+            "test", project, d,
+            add ? tr("Que teste deseja criar?", "Which test do you want to create?",
+                     "¿Qué prueba quieres crear?")
+                : tr("Configuração do teste", "Test settings", "Configuración de la prueba"));
         json_object_object_del(project, "editing_test");
         json_object_put(d);
         if (!v)
@@ -655,7 +681,7 @@ struct Studio : Fl_Double_Window {
         checkpoint();
         bc_error e = {{0}};
         if (bs_put(project, "test", "", add ? -1 : idx, v, &e) < 0)
-            message("Revisar teste", e.text);
+            message(tr("Revisar teste", "Review test", "Revisar prueba"), e.text);
         else {
             test_id = bc_str(v, "id");
             dirty = true;
@@ -671,8 +697,10 @@ struct Studio : Fl_Double_Window {
         for (size_t i = 0; i < json_object_array_length(a); i++)
             if (!strcmp(bc_str(json_object_array_get_idx(a, i), "id"), test_id.c_str()))
                 idx = (int)i;
-        if (idx < 0 ||
-            !question("Remover teste?", "O teste e suas etapas serão removidos do projeto."))
+        if (idx < 0 || !question(tr("Remover teste?", "Remove test?", "¿Eliminar prueba?"),
+                                 tr("O teste e suas etapas serão removidos do projeto.",
+                                    "The test and its steps will be removed from the project.",
+                                    "Se eliminarán la prueba y sus pasos del proyecto.")))
             return;
         checkpoint();
         bc_error e = {{0}};
@@ -686,18 +714,25 @@ struct Studio : Fl_Double_Window {
     void add_document() {
         if (path.empty()) {
             message(tr("Salve o projeto", "Save the project", "Guarda el proyecto"),
-                    "Salve primeiro. Os documentos serão copiados para assets/ "
-                    "na mesma pasta do projeto.");
+                    tr("Salve primeiro. Os documentos serão copiados para assets/ na mesma pasta "
+                       "do projeto.",
+                       "Save first. Documents will be copied to assets/ in the project folder.",
+                       "Guarda primero. Los documentos se copiarán en assets/ dentro de la carpeta "
+                       "del proyecto."));
             return;
         }
         std::string source =
-            FilePicker::pick("Adicionar esquemático ou PCB Print", start_folder(), "document");
+            FilePicker::pick(tr("Adicionar esquemático ou PCB Print", "Add schematic or PCB print",
+                                "Añadir esquema o impresión de la placa"),
+                             start_folder(), "document");
         if (source.empty())
             return;
         json_object *d = bs_defaults("document");
         json_object_object_add(d, "source", json_object_new_string(source.c_str()));
         json_object_object_add(d, "title", json_object_new_string(basename_path(source).c_str()));
-        json_object *v = Form::edit("document", project, d, "Descreva o documento");
+        json_object *v = Form::edit(
+            "document", project, d,
+            tr("Descreva o documento", "Describe the document", "Describe el documento"));
         json_object_put(d);
         if (!v)
             return;
@@ -729,38 +764,30 @@ struct Studio : Fl_Double_Window {
         if (!grid)
             return;
         std::vector<std::vector<std::string>> lines;
+        const std::string k = current_kind();
+        // Uma cópia por tabela. Os rótulos mudam de idioma, os IDs continuam no projeto.
+        std::unique_ptr<json_object, decltype(&json_object_put)> catalog(
+            bs_display_catalog(k.c_str()), json_object_put);
         json_object *a = current_rows();
         for (size_t i = 0; a && i < json_object_array_length(a); i++) {
             json_object *v = json_object_array_get_idx(a, i);
-            std::string k = current_kind();
+            auto option = [&](const char *key) {
+                return bs_choice_label(catalog.get(), key, bc_str(v, key));
+            };
             if (k == "component")
                 lines.push_back({bc_str(v, "ref"), bc_str(v, "value"), bc_str(v, "description")});
             else if (k == "device") {
                 char address[30];
                 snprintf(address, sizeof address, "0x%02X", (unsigned)bc_num(v, "address"));
-                lines.push_back({bc_str(v, "name"),
-                                 std::string(bc_str(v, "driver")) + " · " + address,
-                                 bc_str(v, "transport")});
+                lines.push_back({bc_str(v, "name"), std::string(option("driver")) + " · " + address,
+                                 option("transport")});
             } else if (k == "signal")
-                lines.push_back(
-                    {bc_str(v, "label"),
-                     std::string(bc_str(v, "location")) + " / " + bc_str(v, "return"),
-                     std::string(bc_str(v, "direction")) + " · " + bc_str(v, "device")});
+                lines.push_back({bc_str(v, "label"),
+                                 std::string(bc_str(v, "location")) + " / " + bc_str(v, "return"),
+                                 std::string(option("direction")) + " · " + bc_str(v, "device")});
             else if (k == "step") {
-                std::string type = bc_str(v, "type"), action = type;
-                json_object *catalog = bs_catalog("step"),
-                            *choices = bc_get(json_object_array_get_idx(catalog, 2), "options");
-                // Look up the action by field key; the catalogue order is not part of the UI
-                // contract.
-                for (size_t j = 0; j < json_object_array_length(catalog); j++)
-                    if (!strcmp(bc_str(json_object_array_get_idx(catalog, j), "key"), "type"))
-                        choices = bc_get(json_object_array_get_idx(catalog, j), "options");
-                for (size_t j = 0; choices && j < json_object_array_length(choices); j++) {
-                    json_object *c = json_object_array_get_idx(choices, j);
-                    if (!strcmp(bc_str(c, "id"), type.c_str()))
-                        action = bc_str(c, "label");
-                }
-                json_object_put(catalog);
+                const std::string type = bc_str(v, "type");
+                const char *action = option("type");
                 std::string detail = bc_str(v, "expression");
                 if (type == "confirm" || type == "manual" || type == "message")
                     detail = bc_str(v, "message");
@@ -787,9 +814,8 @@ struct Studio : Fl_Double_Window {
                         "Se calcula antes de la prueba. Usa componentes y parámetros.")});
             else if (k == "document")
                 lines.push_back(
-                    {bc_str(v, "title"), bc_str(v, "role"), basename_path(bc_str(v, "file"))});
+                    {bc_str(v, "title"), option("role"), basename_path(bc_str(v, "file"))});
         }
-        std::string k = current_kind();
         grid->data(
             k == "component"
                 ? std::vector<std::string>{tr("COMPONENTE", "COMPONENT", "COMPONENTE"),
@@ -1061,6 +1087,9 @@ int main(int argc, char **argv) {
     bc_set_wakeup([] {
         Fl::awake();
     });
+    const bool checking = argc == 3 && !strcmp(argv[1], "--ui-check");
+    if (!checking)
+        preferences(false);
     setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");
 #ifdef BS_XFT_SESSION
@@ -1069,7 +1098,10 @@ int main(int argc, char **argv) {
 #else
     if (!FcInit()) {
 #endif
-        std::fputs("Não foi possível iniciar as fontes do BPCB Studio.\n", stderr);
+        std::fputs(tr("Não foi possível iniciar as fontes do BPCB Studio.\n",
+                      "Could not load BPCB Studio fonts.\n",
+                      "No se pudieron cargar las fuentes de BPCB Studio.\n"),
+                   stderr);
         return 1;
     }
     Fl::scheme("gtk+");
@@ -1078,9 +1110,9 @@ int main(int argc, char **argv) {
     Fl::set_font(FL_HELVETICA, "DejaVu Sans");
     Fl::set_font(FL_HELVETICA_BOLD, "BDejaVu Sans");
     Fl::set_font(FL_COURIER, "DejaVu Sans Mono");
-    Studio app(argc == 3 && !strcmp(argv[1], "--ui-check"));
+    Studio app(checking);
 #ifndef _WIN32
-    if (argc == 3 && !strcmp(argv[1], "--ui-check"))
+    if (checking)
         return ui_check(app, argv[2]);
 #endif
     if (argc == 2) {

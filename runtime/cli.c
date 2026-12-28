@@ -57,6 +57,27 @@ done:
     return rc;
 }
 
+static void puts_usage(FILE *stream) {
+    fprintf(stream, "%s\n", bs_text("Uso: studio_cli [--lang pt-BR|en|es] COMANDO"));
+    fputs("  --version | --help\n"
+          "  new|example|validate project.bpcb\n"
+          "  export project.bpcb [bpcb_sequence] output.bancada\n"
+          "  simulate-samples project.bpcb test_id [bpcb_sequence]\n"
+          "  backup project.bpcb backup.bpcbstudio\n"
+          "  backup-preview backup.bpcbstudio\n"
+          "  restore backup.bpcbstudio new_folder SHA256\n"
+          "  manual project.bpcb manual.pdf\n"
+          "  reuse project.bpcb source.bpcb test_id output.bpcb\n"
+          "  inspect package.bancada\n"
+          "  import package.bancada project.bpcb\n"
+          "  catalog "
+          "board|component|device|signal|test|parameter|formula|step|document|channel|connection\n",
+          stream);
+    fprintf(stream, "%s\n",
+            bs_text("simulate-samples usa os exemplos e aceita as confirmações. Nenhum equipamento "
+                    "é acessado."));
+}
+
 int main(int argc, char **argv) {
     bs_platform_init();
 #ifdef _WIN32
@@ -68,11 +89,25 @@ int main(int argc, char **argv) {
     json_object *p = NULL;
     int rc = -1;
     char worker[4096];
-    if (argc == 2 && !strcmp(argv[1], "--version")) {
+    if (argc >= 2 && !strcmp(argv[1], "--lang")) {
+        if (argc < 3 || bs_use_language_tag(argv[2]) < 0) {
+            fputs("--lang pt-BR|en|es\n", stderr);
+#ifdef _WIN32
+            g_strfreev(unicode_args);
+#endif
+            return 1;
+        }
+        argc -= 2;
+        argv += 2;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--help")) {
+        puts_usage(stdout);
+        rc = 0;
+    } else if (argc == 2 && !strcmp(argv[1], "--version")) {
         puts("BPCB Studio " BS_VERSION " · " BS_PLATFORM_LABEL);
         rc = 0;
     } else if (argc == 3 && !strcmp(argv[1], "catalog")) {
-        p = bs_catalog(argv[2]);
+        p = bs_display_catalog(argv[2]);
         if (p) {
             puts(json_object_to_json_string_ext(p, JSON_C_TO_STRING_PRETTY));
             rc = 0;
@@ -134,20 +169,7 @@ int main(int argc, char **argv) {
         p = bs_import(argv[2], argv[3], &e);
         rc = p ? 0 : -1;
     } else {
-        fputs("Uso: studio_cli --version\n"
-              "     studio_cli new|example|validate PROJETO.bpcb\n"
-              "     studio_cli export PROJETO.bpcb [EXECUTOR] SAIDA.bancada\n"
-              "     studio_cli simulate-samples PROJETO.bpcb TESTE [EXECUTOR]\n"
-              "     studio_cli backup PROJETO.bpcb COPIA.bpcbstudio\n"
-              "     studio_cli backup-preview COPIA.bpcbstudio\n"
-              "     studio_cli restore COPIA.bpcbstudio NOVA_PASTA SHA256_DA_PREVIA\n"
-              "     studio_cli manual PROJETO.bpcb MANUAL.pdf\n"
-              "     studio_cli reuse PROJETO.bpcb ORIGEM.bpcb TESTE SAIDA.bpcb\n"
-              "     studio_cli inspect PACOTE.bancada\n"
-              "     studio_cli import PACOTE.bancada PROJETO.bpcb\n"
-              "     studio_cli catalog board|component|device|signal|test|parameter|formula|step\n"
-              "simulate-samples usa os exemplos e aceita as confirmações; nunca acessa hardware.\n",
-              stderr);
+        puts_usage(stderr);
     }
     if (rc && *e.text)
         fprintf(stderr, "%s\n", e.text);

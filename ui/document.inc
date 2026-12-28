@@ -14,14 +14,15 @@ struct DocumentViewer : Fl_Double_Window {
         color(pal.bg);
         size_range(800, 560);
         begin();
-        previous = new Action(20, 16, 114, 36, "← Anterior", [this] {
-            load(page - 1);
-        });
-        next = new Action(146, 16, 114, 36, "Próxima →", [this] {
+        previous =
+            new Action(20, 16, 114, 36, tr("← Anterior", "← Previous", "← Anterior"), [this] {
+                load(page - 1);
+            });
+        next = new Action(146, 16, 114, 36, tr("Próxima →", "Next →", "Siguiente →"), [this] {
             load(page + 1);
         });
         status = ui_label(280, 24, 560, 30, title, 14, pal.muted);
-        new Action(922, 16, 118, 36, "Fechar", [this] {
+        new Action(922, 16, 118, 36, tr("Fechar", "Close", "Cerrar"), [this] {
             hide();
         });
         scroll = new Fl_Scroll(20, 70, 1020, 690);
@@ -49,7 +50,7 @@ struct DocumentViewer : Fl_Double_Window {
             return;
         previous->deactivate();
         next->deactivate();
-        status->copy_label("Preparando a página…");
+        status->copy_label(tr("Preparando a página…", "Preparing page…", "Preparando la página…"));
         task = bs_task_start("render", nullptr, source.c_str(), std::to_string(n).c_str(), "");
         if (task)
             watch_work(
@@ -83,7 +84,8 @@ struct DocumentViewer : Fl_Double_Window {
         canvas->resize(scroll->x(), scroll->y(), image->w(), image->h());
         canvas->image(image);
         canvas->redraw();
-        std::string text = "Página " + std::to_string(page + 1) + " de " + std::to_string(count);
+        std::string text = tr("Página ", "Page ", "Página ") + std::to_string(page + 1) +
+                           tr(" de ", " of ", " de ") + std::to_string(count);
         status->copy_label(text.c_str());
         if (page > 0)
             previous->activate();

@@ -371,7 +371,7 @@ json_object *bs_communication_result_prepared(json_object *t, json_object *s, js
         goto bad;
     }
     if (comparison.length && comparison.length != n) {
-        bc_fail(e, "%s", BS_INVALID_EXPECTATION);
+        bc_fail(e, "%s", bs_text(BS_INVALID_EXPECTATION));
         goto bad;
     }
     int matched = 1;

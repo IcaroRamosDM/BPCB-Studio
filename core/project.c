@@ -239,13 +239,14 @@ static void diagnostics(json_object *p) {
         json_object *t = bs_defaults("test");
         str(t, "id", id);
         str(t, "title", bc_str(s, "label"));
-        str(t, "purpose", "Diagnóstico individual do sinal cadastrado pelo engenheiro.");
+        str(t, "purpose", bs_text("Diagnóstico individual do sinal cadastrado pelo engenheiro."));
         if (simulation_only)
             str(t, "mode", "simulation");
         str(t, "group", "diagnostics");
         str(t, "instructions", bc_str(bc_get(p, "board"), "connections"));
         str(t, "expected",
-            "A conferência física segue os pontos e os limites cadastrados para este sinal.");
+            bs_text(
+                "A conferência física segue os pontos e os limites cadastrados para este sinal."));
         json_object *params = json_object_new_array(), *steps = json_object_new_array();
         json_object_object_add(t, "parameters", params);
         json_object_object_add(t, "formulas", json_object_new_array());
@@ -256,36 +257,38 @@ static void diagnostics(json_object *p) {
         int output = !strcmp(bc_str(s, "direction"), "output");
         json_object *dev = bs_find(bc_get(p, "devices"), bc_str(s, "device"));
         if (output && !strcmp(bc_str(dev, "driver"), "tca9534a")) {
-            json_object *st = step("prepare", "initialize", "Preparar as direções do expansor");
+            json_object *st =
+                step("prepare", "initialize", bs_text("Preparar as direções do expansor"));
             str(st, "device", bc_str(s, "device"));
             json_object_array_add(steps, st);
         }
         if (output) {
             json_object *par = bs_defaults("parameter");
             str(par, "id", "diagnostic_value");
-            str(par, "label", "Valor a aplicar");
+            str(par, "label", bs_text("Valor a aplicar"));
             str(par, "unit", bc_str(s, "unit"));
             str(par, "help",
-                "O comando permanece até a confirmação e depois retorna ao valor de encerramento.");
+                bs_text("O comando permanece até a confirmação e depois retorna ao valor de "
+                        "encerramento."));
             const char *ks[] = {"min", "max", "safe"};
             const char *kd[] = {"min", "max", "default"};
             for (unsigned k = 0; k < 3; k++)
                 json_object_object_add(par, kd[k], json_object_get(bc_get(s, ks[k])));
             json_object_array_add(params, par);
-            json_object *st = step("apply", "write", "Aplicar o valor");
+            json_object *st = step("apply", "write", bs_text("Aplicar o valor"));
             str(st, "signal", bc_str(s, "id"));
             str(st, "expression", "diagnostic_value");
             json_object_array_add(steps, st);
-            st = step("observe", "confirm", "Conferir o sinal");
+            st = step("observe", "confirm", bs_text("Conferir o sinal"));
             char b[1800];
             snprintf(b, sizeof b,
-                     "Sinal: %s. Ponto: %s. Referência: %s.\nConfira a resposta física. Ao "
-                     "continuar, o comando de encerramento será aplicado.",
+                     bs_text("Sinal: %s. Ponto: %s. Referência: %s.\nConfira a resposta física. Ao "
+                             "continuar, o comando de encerramento será aplicado."),
                      bc_str(s, "label"), bc_str(s, "location"), bc_str(s, "return"));
             str(st, "message", b);
             json_object_array_add(steps, st);
         } else {
-            json_object *st = step("read_signal", "read", "Ler o sinal");
+            json_object *st = step("read_signal", "read", bs_text("Ler o sinal"));
             str(st, "signal", bc_str(s, "id"));
             str(st, "variable", "diagnostic_reading");
             json_object_array_add(steps, st);
@@ -347,7 +350,7 @@ json_object *bs_manifest(json_object *project, int simulate, bc_error *e) {
     json_object_object_add(m, "documents", json_object_new_array());
     json_object *order = bs_session_order(p, e), *plan = json_object_new_object();
     str(plan, "title",
-        *bc_str(b, "session_title") ? bc_str(b, "session_title") : "Roteiro da bancada");
+        *bc_str(b, "session_title") ? bc_str(b, "session_title") : bs_text("Roteiro da bancada"));
     json_object_object_add(plan, "tests", order);
     json_object_object_add(m, "session_plan", plan);
     double vref = 0;
@@ -355,7 +358,7 @@ json_object *bs_manifest(json_object *project, int simulate, bc_error *e) {
     for (unsigned k = 0; k < 4; k++) {
         json_object *ch = json_object_new_object();
         char label[80];
-        snprintf(label, sizeof label, "ADC%u · volts no pino", k);
+        snprintf(label, sizeof label, bs_text("ADC%u · volts no pino"), k);
         str(ch, "label", label);
         str(ch, "factor", "1");
         json_object_object_add(ch, "components", json_object_new_array());
@@ -440,11 +443,11 @@ json_object *bs_manifest(json_object *project, int simulate, bc_error *e) {
         if (vref && !bs_find(parameters, "vref_mv")) {
             json_object *v = bs_defaults("parameter");
             str(v, "id", "vref_mv");
-            str(v, "label", "Referência do ADC (mV)");
+            str(v, "label", bs_text("Referência do ADC (mV)"));
             str(v, "unit", "mV");
             str(v, "help",
-                "Deve coincidir com a referência do dispositivo cadastrado e da calibração "
-                "selecionada.");
+                bs_text("Deve coincidir com a referência do dispositivo cadastrado e da calibração "
+                        "selecionada."));
             json_object_object_add(v, "default", json_object_new_double(vref));
             json_object_object_add(v, "min", json_object_new_double(vref));
             json_object_object_add(v, "max", json_object_new_double(vref));
@@ -465,8 +468,9 @@ json_object *bs_manifest(json_object *project, int simulate, bc_error *e) {
             json_object_put(p);
             return NULL;
         }
-        snprintf(instructions, 100000, "CONEXÕES DA PLACA\n%s\n\n%s%s%s", bc_str(b, "connections"),
-                 bc_str(t, "instructions"), *bc_str(b, "notes") ? "\n\n● NOTAS DA BANCADA\n" : "",
+        snprintf(instructions, 100000, bs_text("CONEXÕES DA PLACA\n%s\n\n%s%s%s"),
+                 bc_str(b, "connections"), bc_str(t, "instructions"),
+                 *bc_str(b, "notes") ? bs_text("\n\n● NOTAS DA BANCADA\n") : "",
                  bc_str(b, "notes"));
         char *map = bc_get(n, "wiring") ? bc_wiring_text(bc_get(n, "wiring"), e) : NULL;
         if (map) {
@@ -496,32 +500,38 @@ json_object *bs_manifest(json_object *project, int simulate, bc_error *e) {
 json_object *bs_example(void) {
     json_object *p = bs_new(), *b = bc_get(p, "board");
     str(b, "id", "exemplo_divisor");
-    str(b, "pcb", "Exemplo · divisor resistivo");
+    str(b, "pcb", bs_text("Exemplo · divisor resistivo"));
     str(b, "revision", "V1");
     str(b, "version", "1.0.0");
     str(b, "connections",
-        "Exemplo didático sem hardware. Na simulação, informe 5 V na entrada e 2.5 V no ponto "
-        "central. Não conecte a PCB para executar este exemplo.");
+        bs_text(
+            "Exemplo didático sem hardware. Na simulação, informe 5 V na entrada e 2.5 V no ponto "
+            "central. Não conecte a PCB para executar este exemplo."));
     str(b, "notes",
-        "Este exemplo mostra parâmetros, fórmulas, medições externas, confirmação e comparação com "
-        "referência. Edite os valores antes de criar uma bancada real.");
+        bs_text("Este exemplo mostra parâmetros, fórmulas, medições externas, confirmação e "
+                "comparação com "
+                "referência. Edite os valores antes de criar uma bancada real."));
     json_object *c = bs_defaults("component");
     str(c, "ref", "R1");
     str(c, "value", "1 kΩ");
     str(c, "description",
-        "Resistor de leitura do divisor; seu valor entra no cálculo da resistência.");
+        bs_text("Resistor de leitura do divisor; seu valor entra no cálculo da resistência."));
     json_object_array_add(bc_get(p, "components"), c);
     json_object *t = bs_defaults("test");
     str(t, "id", "divisor");
-    str(t, "title", "Resistência por divisor");
-    str(t, "purpose", "Aprender o fluxo de criação e validar o cálculo com valores simulados.");
+    str(t, "title", bs_text("Resistência por divisor"));
+    str(t, "purpose",
+        bs_text("Aprender o fluxo de criação e validar o cálculo com valores simulados."));
     str(t, "mode", "simulation");
     str(t, "instructions",
-        "PREPARAÇÃO\nEste é um exemplo sem hardware.\n\nMEDIÇÕES\nInforme as tensões solicitadas "
-        "nas pausas. Para uma entrada de {voltage:.2f} V e resistências iguais, o centro deverá "
-        "ter {expected_mid:.2f} V.");
+        bs_text("PREPARAÇÃO\nEste é um exemplo sem hardware.\n\nMEDIÇÕES\nInforme as tensões "
+                "solicitadas "
+                "nas pausas. Para uma entrada de {voltage:.2f} V e resistências iguais, o centro "
+                "deverá "
+                "ter {expected_mid:.2f} V."));
     str(t, "expected",
-        "Resistência de referência: {R1:.2f} Ω. Tensão central esperada: {expected_mid:.2f} V.");
+        bs_text("Resistência de referência: {R1:.2f} Ω. Tensão central esperada: "
+                "{expected_mid:.2f} V."));
     json_object *params = json_object_new_array(), *formulas = json_object_new_array(),
                 *steps = json_object_new_array();
     json_object_object_add(t, "parameters", params);
@@ -529,9 +539,9 @@ json_object *bs_example(void) {
     json_object_object_add(t, "steps", steps);
     json_object *v = bs_defaults("parameter");
     str(v, "id", "voltage");
-    str(v, "label", "Tensão de entrada");
+    str(v, "label", bs_text("Tensão de entrada"));
     str(v, "unit", "V");
-    str(v, "help", "Valor usado na previsão; a medição será informada durante a pausa.");
+    str(v, "help", bs_text("Valor usado na previsão; a medição será informada durante a pausa."));
     json_object_object_add(v, "default", json_object_new_double(5));
     json_object_object_add(v, "min", json_object_new_double(1));
     json_object_object_add(v, "max", json_object_new_double(12));
@@ -540,28 +550,29 @@ json_object *bs_example(void) {
     str(v, "id", "expected_mid");
     str(v, "expression", "voltage / 2");
     json_object_array_add(formulas, v);
-    v = step("preparacao", "confirm", "Conferir a preparação");
+    v = step("preparacao", "confirm", bs_text("Conferir a preparação"));
     str(v, "message",
-        "Simulação do divisor: nenhum dispositivo será acessado. Separe os valores de exemplo "
-        "(entrada 5 V; centro 2.5 V) e clique em Continuar.");
+        bs_text(
+            "Simulação do divisor: nenhum dispositivo será acessado. Separe os valores de exemplo "
+            "(entrada 5 V; centro 2.5 V) e clique em Continuar."));
     json_object_array_add(steps, v);
-    v = step("entrada", "manual", "Informar a tensão de entrada");
-    str(v, "message", "Qual é a tensão de entrada? No exemplo, digite 5.");
+    v = step("entrada", "manual", bs_text("Informar a tensão de entrada"));
+    str(v, "message", bs_text("Qual é a tensão de entrada? No exemplo, digite 5."));
     str(v, "variable", "u_input");
     str(v, "unit", "V");
     json_object_object_add(v, "min", json_object_new_double(0.001));
     json_object_object_add(v, "max", json_object_new_double(20));
     json_object_object_add(v, "sample", json_object_new_double(5));
     json_object_array_add(steps, v);
-    v = step("centro", "manual", "Informar a tensão no centro");
-    str(v, "message", "Qual é a tensão no ponto central? No exemplo, digite 2.5.");
+    v = step("centro", "manual", bs_text("Informar a tensão no centro"));
+    str(v, "message", bs_text("Qual é a tensão no ponto central? No exemplo, digite 2.5."));
     str(v, "variable", "u_mid");
     str(v, "unit", "V");
     json_object_object_add(v, "min", json_object_new_double(0.001));
     json_object_object_add(v, "max", json_object_new_double(20));
     json_object_object_add(v, "sample", json_object_new_double(2.5));
     json_object_array_add(steps, v);
-    v = step("resultado", "result", "Resistência calculada");
+    v = step("resultado", "result", bs_text("Resistência calculada"));
     str(v, "expression", "R1 * (u_input / u_mid - 1)");
     str(v, "reference", "R1");
     str(v, "unit", "Ω");

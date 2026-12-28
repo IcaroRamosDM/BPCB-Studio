@@ -66,6 +66,7 @@ static void capture(Fl_Window *w, const std::string &path) {
 }
 
 #include "check_notes.inc"
+#include "check_language.inc"
 
 static void check_edits(Studio &app) {
     const std::string before = json_object_to_json_string(app.current_rows());
@@ -134,6 +135,7 @@ static int ui_check(Studio &app, const char *output) {
         tick();
         capture(&app, std::string(output) + "/welcome.png");
         check_notes(app, output);
+        check_language(app, output);
         json_object *p = bs_example();
         auto *components = bc_get(p, "components");
         for (int i = 2; i <= 15; i++) {

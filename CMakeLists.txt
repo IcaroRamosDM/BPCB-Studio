@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(bpcb_studio VERSION 0.6.5 LANGUAGES C CXX)
+project(bpcb_studio VERSION 0.7.0 LANGUAGES C CXX)
 include(cmake/EmbedCatalogs.cmake)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -24,6 +24,7 @@ endif()
 add_compile_options(-Wall -Wextra -Wpedantic -Wconversion)
 add_library(
     bancada_compat STATIC
+    core/localization.c
     vendor/bpcb/wiring.c
     vendor/bpcb/communication/frame.c
     vendor/bpcb/communication/lab.c
@@ -114,6 +115,10 @@ if(BUILD_TESTING)
     add_test(NAME studio_core COMMAND studio_test $<TARGET_FILE:bpcb_sequence>)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND AND NOT WIN32)
+        add_test(NAME studio_localization
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/localization_test.py
+                         $<TARGET_FILE:studio_cli>
+        )
         add_test(NAME studio_backup_adversarial
                  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/backup_test.py
                          $<TARGET_FILE:studio_cli>

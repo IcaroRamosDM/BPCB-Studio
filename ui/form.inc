@@ -37,7 +37,7 @@ struct Form : Fl_Double_Window {
         copy_label(title.c_str());
         color(pal.bg);
         size_range(780, 600);
-        catalog = bs_catalog(kind.c_str());
+        catalog = bs_display_catalog(kind.c_str());
         initial = values ? bc_clone(values) : bs_defaults(kind.c_str());
         prior_lab_device = bc_str(initial, "lab_device");
         begin();
@@ -62,13 +62,14 @@ struct Form : Fl_Double_Window {
             f.definition = def;
             f.key = bc_str(def, "key");
             f.type = bc_str(def, "type");
-            const char *caption = field_text(kind, def, "label");
-            const char *help = field_text(kind, def, "help");
+            const char *caption = bc_str(def, "label");
+            const char *help = bc_str(def, "help");
             f.caption = ui_label(0, 0, 740, 22, caption, 14);
             f.help = ui_label(0, 0, 740, 44, help, 12, pal.muted);
             if (f.type == "expression" || f.key == "reference") {
-                std::string hint = bc_str(def, "help");
-                hint += "\nNomes disponíveis: ";
+                std::string hint = help;
+                hint +=
+                    tr("\nNomes disponíveis: ", "\nAvailable names: ", "\nNombres disponibles: ");
                 json_object *arrays[] = {bc_get(p, "components"),
                                          bc_get(bc_get(p, "editing_test"), "parameters"),
                                          bc_get(bc_get(p, "editing_test"), "formulas"),
@@ -93,7 +94,9 @@ struct Form : Fl_Double_Window {
                         }
                     }
                 if (first)
-                    hint += "cadastre componentes, parâmetros ou medições nas etapas.";
+                    hint += tr("cadastre componentes, parâmetros ou medições nas etapas.",
+                               "add components, parameters or measurements to the steps.",
+                               "añade componentes, parámetros o mediciones a los pasos.");
                 f.help->copy_label(hint.c_str());
             }
             std::string value;
@@ -122,7 +125,7 @@ struct Form : Fl_Double_Window {
                 f.type == "replay") {
                 f.rows = v ? bc_clone(v) : nullptr;
                 if (f.type == "frame" && !f.rows)
-                    f.rows = bc_frame_example();
+                    f.rows = bs_frame_example();
                 if ((f.type == "wiring" || f.type == "channels") &&
                     !json_object_is_type(f.rows, json_type_array)) {
                     json_object_put(f.rows);
@@ -152,7 +155,9 @@ struct Form : Fl_Double_Window {
                             edit_channels(index, 2);
                         }));
                 } else if (f.type == "frame") {
-                    f.summary = ui_label(0, 0, 740, 30, "Formato binário", 13, pal.muted);
+                    f.summary = ui_label(0, 0, 740, 30,
+                                         tr("Formato binário", "Binary format", "Formato binario"),
+                                         13, pal.muted);
                     f.controls.push_back(
                         new Action(0, 0, 280, 34,
                                    tr("Editar formato e testar prévia…", "Edit format and preview…",
@@ -166,9 +171,11 @@ struct Form : Fl_Double_Window {
                                        }
                                    }));
                 } else {
-                    f.summary =
-                        ui_label(0, 0, 740, 30, "Sem captura — simulação usa o exemplo declarado.",
-                                 13, pal.muted);
+                    f.summary = ui_label(0, 0, 740, 30,
+                                         tr("Sem captura — simulação usa o exemplo declarado.",
+                                            "No capture. Simulation uses the example.",
+                                            "Sin captura. La simulación usa el ejemplo."),
+                                         13, pal.muted);
                     f.controls.push_back(
                         new Action(0, 0, 190, 34,
                                    tr("Importar captura…", "Import capture…", "Importar captura…"),
@@ -218,14 +225,12 @@ struct Form : Fl_Double_Window {
                     for (size_t j = 0; j < json_object_array_length(options); j++) {
                         json_object *o = json_object_array_get_idx(options, j);
                         const char *text = bc_str(o, "label");
-                        if (f.key == "comm_decode" && !strcmp(bc_str(o, "id"), "count"))
-                            text = tr(text, "Bytes received", "Cantidad recibida");
                         form_menu_add(f.choice, text);
                         f.values.emplace_back(bc_str(o, "id"));
                     }
                 } else if (f.type == "boolean") {
-                    f.choice->add("Não");
-                    f.choice->add("Sim");
+                    f.choice->add(tr("Não", "No", "No"));
+                    f.choice->add(tr("Sim", "Yes", "Sí"));
                     f.values = {"false", "true"};
                     if (value == "1")
                         value = "true";
@@ -244,11 +249,13 @@ struct Form : Fl_Double_Window {
                                 f.values.emplace_back(bc_str(row, "id"));
                             }
                         else {
-                            form_menu_add(f.choice, "main · canal único");
+                            form_menu_add(f.choice,
+                                          tr("main · canal único", "main · single channel",
+                                             "main · canal único"));
                             f.values.emplace_back("main");
                         }
                     } else {
-                        f.choice->add("Selecione…");
+                        f.choice->add(tr("Selecione…", "Select…", "Elige…"));
                         f.values.emplace_back("");
                     }
                     json_object *a = f.type == "device"   ? bc_get(p, "devices")
@@ -374,7 +381,7 @@ struct Form : Fl_Double_Window {
         int selected = field.rows_view->value() - 1;
         size_t count = json_object_array_length(field.rows);
         if (action && (selected < 0 || static_cast<size_t>(selected) >= count)) {
-            error->copy_label("Selecione um canal.");
+            error->copy_label(tr("Selecione um canal.", "Select a channel.", "Elige un canal."));
             return;
         }
         if (action == 2) {
@@ -383,7 +390,8 @@ struct Form : Fl_Double_Window {
             return;
         }
         if (!action && count >= (field.type == "wiring" ? 128u : 8u)) {
-            error->copy_label("Use até oito canais.");
+            error->copy_label(
+                tr("Use até oito canais.", "Use up to eight channels.", "Usa hasta ocho canales."));
             return;
         }
         auto *draft =
@@ -394,7 +402,8 @@ struct Form : Fl_Double_Window {
             json_object_object_add(draft, "id", json_object_new_string(id.c_str()));
         }
         auto *edited = Form::edit(field.type == "wiring" ? "connection" : "channel", project, draft,
-                                  action ? "Editar canal" : "Adicionar canal");
+                                  action ? tr("Editar canal", "Edit channel", "Editar canal")
+                                         : tr("Adicionar canal", "Add channel", "Añadir canal"));
         json_object_put(draft);
         if (!edited)
             return;
@@ -403,7 +412,8 @@ struct Form : Fl_Double_Window {
                 !strcmp(bc_str(json_object_array_get_idx(field.rows, i), "id"),
                         bc_str(edited, "id"))) {
                 json_object_put(edited);
-                error->copy_label("O nome do canal já existe.");
+                error->copy_label(tr("O nome do canal já existe.", "Channel name already in use.",
+                                     "Ya existe un canal con ese nombre."));
                 return;
             }
         if (action)
@@ -415,7 +425,8 @@ struct Form : Fl_Double_Window {
 
     void load_capture(size_t index) {
         Fl_Native_File_Chooser chooser;
-        chooser.title("Importar captura ou reprodução JSON");
+        chooser.title(tr("Importar captura ou reprodução JSON", "Import capture or JSON replay",
+                         "Importar captura o reproducción JSON"));
         chooser.filter("JSON\t*.json");
         chooser.type(Fl_Native_File_Chooser::BROWSE_FILE);
         if (chooser.show() != 0 || !chooser.filename())
@@ -469,12 +480,18 @@ struct Form : Fl_Double_Window {
                         if (value.empty())
                             break;
                         f.values.push_back(value);
-                        const char *label = f.key == "lab_metric"
-                                                ? bc_lab_metric_label(value.c_str())
-                                            : value == "read"    ? "Ler medição existente"
-                                            : value == "measure" ? "Inicializar e medir"
-                                            : value == "pattern" ? "Exibir padrão OLED"
-                                                                 : "Desligar OLED";
+                        const char *label =
+                            f.key == "lab_metric" ? bs_text(bc_lab_metric_label(value.c_str()))
+                            : value == "read"
+                                ? tr("Ler medição existente", "Read existing measurement",
+                                     "Leer medición existente")
+                            : value == "measure"
+                                ? tr("Inicializar e medir", "Initialize and measure",
+                                     "Inicializar y medir")
+                            : value == "pattern"
+                                ? tr("Exibir padrão OLED", "Show OLED pattern",
+                                     "Mostrar patrón OLED")
+                                : tr("Desligar OLED", "Turn off OLED", "Apagar OLED");
                         form_menu_add(f.choice, label);
                         if (end == std::string::npos)
                             break;
@@ -605,8 +622,13 @@ struct Form : Fl_Double_Window {
                         f.rows && json_object_is_type(bc_get(f.rows, "exchanges"), json_type_array)
                             ? std::to_string(
                                   json_object_array_length(bc_get(f.rows, "exchanges"))) +
-                                  " transações · " + bc_str(f.rows, "bus") + " · somente simulação"
-                            : "Sem captura — simulação usa o exemplo declarado.";
+                                  tr(" transações · ", " transactions · ", " transacciones · ") +
+                                  bc_str(f.rows, "bus") +
+                                  tr(" · somente simulação", " · simulation only",
+                                     " · solo simulación")
+                            : tr("Sem captura — simulação usa o exemplo declarado.",
+                                 "No capture. Simulation uses the example.",
+                                 "Sin captura. La simulación usa el ejemplo.");
                     if (f.type == "frame")
                         message = std::string(bc_str(f.rows, "name")) + " · " +
                                   std::to_string((int)bc_num(f.rows, "length")) + " bytes · " +
@@ -614,7 +636,7 @@ struct Form : Fl_Double_Window {
                                       json_object_is_type(bc_get(f.rows, "fields"), json_type_array)
                                           ? json_object_array_length(bc_get(f.rows, "fields"))
                                           : 0) +
-                                  " campos";
+                                  tr(" campos", " fields", " campos");
                     f.summary->copy_label(message.c_str());
                 }
                 for (size_t i = 0; i < f.controls.size(); i++)

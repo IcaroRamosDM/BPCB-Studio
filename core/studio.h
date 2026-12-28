@@ -1,5 +1,6 @@
 #pragma once
 #include "bancada.h"
+#include "localization.h"
 #include "communication.h"
 #include "lab.h"
 #include "workbench.h"
@@ -9,7 +10,7 @@ extern "C" {
 #endif
 #define BS_SCHEMA 3
 #define BS_TEXT_MAX_BYTES 32000
-#define BS_VERSION "0.6.5"
+#define BS_VERSION "0.7.0"
 #ifdef _WIN32
 #define BS_WORKER_NAME "bpcb_sequence.exe"
 #define BS_PLATFORM_LABEL "Windows x64"
@@ -23,6 +24,9 @@ int bs_worker_path(char out[4096], bc_error *e);
 void bs_platform_init(void);
 void bs_catalog_extend(const char *kind, json_object *fields);
 json_object *bs_catalog(const char *kind);
+json_object *bs_display_catalog(const char *kind);
+const char *bs_choice_label(json_object *catalog, const char *key, const char *value);
+json_object *bs_frame_example(void);
 json_object *bs_document_preview(const char *source, int page, bc_error *e);
 int bs_quantity(const char *text, const char *kind, double *out);
 json_object *bs_simulation_values(const char *text, bc_error *e);

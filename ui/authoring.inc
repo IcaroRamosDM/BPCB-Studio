@@ -28,7 +28,7 @@
         bc_error e = {{0}};
         json_object *restored = bc_parse_json(from.back().c_str(), from.back().size(), &e);
         if (!restored) {
-            message("Histórico de edição", e.text);
+            message(tr("Histórico de edição", "Edit history", "Historial de edición"), e.text);
             return;
         }
         to.emplace_back(json_object_to_json_string_ext(project, JSON_C_TO_STRING_PLAIN));
@@ -58,7 +58,7 @@
         bc_error e = {{0}};
         int added = bs_duplicate(project, kind.c_str(), test_id.c_str(), index, &e);
         if (added < 0) {
-            message("Duplicar", e.text);
+            message(tr("Duplicar", "Duplicate", "Duplicar"), e.text);
             return;
         }
         if (test)
@@ -92,7 +92,11 @@
                 if (at != std::string::npos)
                     location.replace(at, separator.size(), tr(" · etapa ", " · step ", " · paso "));
             }
-            rows.push_back({location, issue_message(bc_str(issue, "message"))});
+            // Só os nomes de seções são fixos. Um identificador escolhido pelo
+            // usuário pode ter a mesma grafia de uma palavra do catálogo.
+            if (!*bc_str(issue, "test") && (!bc_get(issue, "index") || bc_num(issue, "index") < 0))
+                location = bs_text(location.c_str());
+            rows.push_back({location, bc_str(issue, "message")});
         }
         list->data({tr("LOCAL", "LOCATION", "UBICACIÓN"),
                     tr("O QUE REVISAR", "WHAT TO CHECK", "QUÉ REVISAR")},
@@ -149,8 +153,10 @@
             return;
         if (!apply_notes())
             return;
-        std::string file =
-            FilePicker::pick("Reaproveitar teste de outro projeto", start_folder(), "project");
+        std::string file = FilePicker::pick(tr("Reaproveitar teste de outro projeto",
+                                               "Reuse a test from another project",
+                                               "Reutilizar una prueba de otro proyecto"),
+                                            start_folder(), "project");
         if (file.empty())
             return;
         launch(
@@ -158,29 +164,40 @@
             [this](json_object *source) {
                 auto *tests = bc_get(source, "tests");
                 if (!json_object_array_length(tests)) {
-                    message("Projeto sem testes",
-                            "Escolha um projeto que contenha pelo menos um teste.");
+                    message(tr("Projeto sem testes", "No tests in this project",
+                               "Proyecto sin pruebas"),
+                            tr("Escolha um projeto que contenha pelo menos um teste.",
+                               "Choose a project with at least one test.",
+                               "Elige un proyecto que tenga al menos una prueba."));
                     return;
                 }
-                Fl_Double_Window dialog(720, 320, "Reaproveitar sequência");
+                Fl_Double_Window dialog(
+                    720, 320,
+                    tr("Reaproveitar sequência", "Reuse sequence", "Reutilizar secuencia"));
                 dialog.color(pal.bg);
                 dialog.begin();
-                ui_label(24, 22, 672, 96,
-                         "O teste será copiado com os componentes, dispositivos e sinais da "
-                         "origem. Identificadores iguais precisam ter cadastros iguais. Documentos "
-                         "permanecem no projeto de origem.",
-                         15);
+                ui_label(
+                    24, 22, 672, 96,
+                    tr("O teste será copiado com os componentes, dispositivos e sinais da origem. "
+                       "Identificadores iguais precisam ter cadastros iguais. Documentos "
+                       "permanecem no projeto de origem.",
+                       "Copies the test with its components, devices and signals. Matching IDs "
+                       "must have identical definitions. Documents stay in the source project.",
+                       "Se copiarán la prueba, sus componentes, dispositivos y señales. Los "
+                       "identificadores iguales deben tener los mismos datos. Los documentos se "
+                       "quedan en el proyecto de origen."),
+                    15);
                 auto *choice = new Selector(24, 140, 672, 40);
                 choice_style(choice);
                 for (size_t i = 0; i < json_object_array_length(tests); i++)
                     choice->add(bc_str(json_object_array_get_idx(tests, i), "title"));
                 choice->value(0);
                 bool accepted = false;
-                new Action(378, 250, 150, 38, "Cancelar", [&] {
+                new Action(378, 250, 150, 38, tr("Cancelar", "Cancel", "Cancelar"), [&] {
                     dialog.hide();
                 });
                 new Action(
-                    546, 250, 150, 38, "Copiar teste",
+                    546, 250, 150, 38, tr("Copiar teste", "Copy test", "Copiar prueba"),
                     [&] {
                         accepted = true;
                         dialog.hide();
@@ -198,7 +215,9 @@
                     project, source,
                     bc_str(json_object_array_get_idx(tests, (size_t)choice->value()), "id"), &e);
                 if (!merged) {
-                    message("Reaproveitamento não concluído", e.text);
+                    message(tr("Reaproveitamento não concluído", "Could not reuse this test",
+                               "No se pudo reutilizar la prueba"),
+                            e.text);
                     return;
                 }
                 checkpoint();
@@ -233,48 +252,82 @@
         if (!apply_notes())
             return;
         if (path.empty()) {
-            message("Salve o projeto", "Salve o projeto antes de criar uma cópia com documentos.");
+            message(tr("Salve o projeto", "Save the project", "Guarda el proyecto"),
+                    tr("Salve o projeto antes de criar uma cópia com documentos.",
+                       "Save the project before backing up its documents.",
+                       "Guarda el proyecto antes de hacer una copia con sus documentos."));
             return;
         }
-        auto file = artifact_file("Backup do projeto e documentos", "Backup Studio\t*.bpcbstudio",
-                                  "projeto.bpcbstudio", true);
+        auto file = artifact_file(
+            tr("Backup do projeto e documentos", "Back up project and documents",
+               "Crear copia del proyecto y los documentos"),
+            tr("Backup Studio\t*.bpcbstudio", "Studio backup\t*.bpcbstudio",
+               "Copia de Studio\t*.bpcbstudio"),
+            tr("projeto.bpcbstudio", "project.bpcbstudio", "proyecto.bpcbstudio"), true);
         if (file.empty())
             return;
         launch("backup", file, [file](json_object *) {
-            message("Backup verificado",
-                    file + "\n\nO projeto e os documentos foram relidos e conferidos por SHA-256.");
+            message(
+                tr("Backup verificado", "Backup verified", "Copia verificada"),
+                file + tr("\n\nO projeto e os documentos foram relidos e conferidos por SHA-256.",
+                          "\n\nThe project and documents were read back and verified with SHA-256.",
+                          "\n\nSe volvieron a leer el proyecto y los documentos para verificar su "
+                          "integridad con SHA-256."));
         });
     }
 
     void restore() {
         if (busy())
             return;
-        auto file = artifact_file("Conferir backup do Studio", "Backup Studio\t*.bpcbstudio",
-                                  nullptr, false);
+        auto file = artifact_file(
+            tr("Conferir backup do Studio", "Verify Studio backup", "Verificar copia de Studio"),
+            tr("Backup Studio\t*.bpcbstudio", "Studio backup\t*.bpcbstudio",
+               "Copia de Studio\t*.bpcbstudio"),
+            nullptr, false);
         if (file.empty())
             return;
         launch("backup-preview", file, [this, file](json_object *preview) {
             json_object *restored = bc_get(preview, "project"), *board = bc_get(restored, "board");
-            std::string text = std::string(bc_str(board, "pcb")) + " · " +
-                               bc_str(board, "revision") + " · versão " + bc_str(board, "version") +
-                               "\n\nIntegridade dos arquivos confirmada.\nDiferenças em relação ao "
-                               "projeto aberto:\n";
+            std::string text =
+                std::string(bc_str(board, "pcb")) + " · " + bc_str(board, "revision") +
+                tr(" · versão ", " · version ", " · versión ") + bc_str(board, "version") +
+                tr("\n\nIntegridade dos arquivos confirmada.\nDiferenças em relação ao projeto "
+                   "aberto:\n",
+                   "\n\nFile integrity verified.\nChanges from the open project:\n",
+                   "\n\nIntegridad de los archivos verificada.\nDiferencias con el proyecto "
+                   "abierto:\n");
             const char *keys[] = {"components", "devices", "signals", "tests", "documents"},
-                       *labels[] = {"Componentes", "Dispositivos", "Sinais", "Testes",
-                                    "Documentos"};
+                       *labels[] = {tr("Componentes", "Components", "Componentes"),
+                                    tr("Dispositivos", "Devices", "Dispositivos"),
+                                    tr("Sinais", "Signals", "Señales"),
+                                    tr("Testes", "Tests", "Pruebas"),
+                                    tr("Documentos", "Documents", "Documentos")};
             for (unsigned k = 0; k < 5; k++) {
                 auto *before = bc_get(project, keys[k]), *after = bc_get(restored, keys[k]);
                 text += std::string(labels[k]) + ": " +
                         std::to_string(before ? json_object_array_length(before) : 0) + " → " +
                         std::to_string(json_object_array_length(after)) +
-                        (json_object_equal(before, after) ? " (iguais)" : " (diferentes)") + "\n";
+                        (json_object_equal(before, after)
+                             ? tr(" (iguais)", " (unchanged)", " (iguales)")
+                             : tr(" (diferentes)", " (different)", " (diferentes)")) +
+                        "\n";
             }
-            text += "\nA cópia será restaurada em uma pasta nova. O projeto atual continuará no "
-                    "seu local.";
-            if (!question("Prévia da restauração", text) || !discard())
+            text += tr("\nA cópia será restaurada em uma pasta nova. O projeto atual continuará no "
+                       "seu local.",
+                       "\nThe backup will be restored to a new folder. The open project will stay "
+                       "where it is.",
+                       "\nLa copia se restaurará en una carpeta nueva. El proyecto abierto seguirá "
+                       "en su ubicación actual.");
+            if (!question(tr("Prévia da restauração", "Restore preview",
+                             "Vista previa de la restauración"),
+                          text) ||
+                !discard())
                 return;
-            auto chosen = artifact_file("Nome da nova pasta restaurada", "Pasta nova\t*",
-                                        "projeto-restaurado", true);
+            auto chosen = artifact_file(
+                tr("Nome da nova pasta restaurada", "Name the new restore folder",
+                   "Nombre de la nueva carpeta de destino"),
+                tr("Pasta nova\t*", "New folder\t*", "Carpeta nueva\t*"),
+                tr("projeto-restaurado", "restored-project", "proyecto-restaurado"), true);
             if (chosen.empty())
                 return;
             if (!project)
@@ -285,7 +338,8 @@
                 "restore", file,
                 [this, chosen](json_object *p) {
                     adopt(p, chosen + "/project.bpcb", false);
-                    say("Projeto restaurado em pasta nova.");
+                    say(tr("Projeto restaurado em pasta nova.", "Project restored to a new folder.",
+                           "Proyecto restaurado en una carpeta nueva."));
                 },
                 chosen);
             json_object_object_del(project, "restore_digest");
@@ -297,14 +351,19 @@
             return;
         if (!apply_notes())
             return;
-        auto file =
-            artifact_file("Gerar manual da bancada", "PDF\t*.pdf", "manual-bancada.pdf", true);
+        auto file = artifact_file(
+            tr("Gerar manual da bancada", "Create test bench manual", "Generar manual del banco"),
+            "PDF\t*.pdf", tr("manual-bancada.pdf", "bench-manual.pdf", "manual-banco.pdf"), true);
         if (file.empty())
             return;
         launch("manual", file, [file](json_object *) {
-            message("Manual gerado",
-                    file + "\n\nInclui versão, preparação, conexões, componentes, parâmetros, "
-                           "fórmulas, etapas e critérios cadastrados.");
+            message(tr("Manual gerado", "Manual created", "Manual generado"),
+                    file + tr("\n\nInclui versão, preparação, conexões, componentes, parâmetros, "
+                              "fórmulas, etapas e critérios cadastrados.",
+                              "\n\nIncludes the version, setup, wiring, components, parameters, "
+                              "formulas, steps and criteria.",
+                              "\n\nIncluye versión, preparación, conexiones, componentes, "
+                              "parámetros, fórmulas, pasos y criterios registrados."));
         });
     }
 

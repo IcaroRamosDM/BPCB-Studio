@@ -220,7 +220,7 @@ static json_object *communicate(void *ctx, json_object *operation, bc_error *e) 
     return bs_io_communicate(((context *)ctx)->io, operation, e);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     bs_platform_init();
 #ifdef _WIN32
     bc_win_watch_parent(stop_signal);
@@ -258,6 +258,8 @@ int main(void) {
     }
     int simulation = !strcmp(bc_str(request, "mode"), "simulation");
     ctx->simulation = simulation;
+    if (simulation && argc == 3 && !strcmp(argv[1], "--lang"))
+        bs_use_language_tag(argv[2]);
     if (bc_get(request, "studio_debug") &&
         (!json_object_is_type(bc_get(request, "studio_debug"), json_type_boolean) ||
          (!simulation && json_object_get_boolean(bc_get(request, "studio_debug"))))) {
@@ -329,7 +331,8 @@ done:
         json_object_object_add(
             ev, "message",
             json_object_new_string(
-                rc ? e.text : "Sequência concluída. Resultados identificam se houve simulação."));
+                rc ? e.text
+                   : bs_text("Sequência concluída. Resultados identificam se houve simulação.")));
         emit(ctx, ev);
         json_object_put(ev);
     }

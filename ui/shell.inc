@@ -48,7 +48,7 @@ static Fl_Box *section(int x, int y, int width, const char *text) {
 void Studio::change_preferences(int locale, int theme) {
     if (locale < 0 || locale > 2 || theme < 0 || theme > 2 || busy())
         return;
-    language = static_cast<Language>(locale);
+    bs_select_language(static_cast<bs_language>(locale));
     dark = theme != 0;
     high_contrast = theme == 2;
     if (!testing)
@@ -95,7 +95,7 @@ void Studio::build_header() {
     locale_choice = new Selector(controls, 32, 144, 36);
     choice_style(locale_choice);
     locale_choice->add("Português (BR)|English|Español");
-    locale_choice->value(static_cast<int>(language));
+    locale_choice->value(static_cast<int>(bs_current_language()));
     ui_label(controls + 156, 10, 144, 20, tr("Tema", "Theme", "Tema"), 12, pal.muted);
     theme_choice = new Selector(controls + 156, 32, 144, 36);
     choice_style(theme_choice);

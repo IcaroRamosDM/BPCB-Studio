@@ -4,7 +4,7 @@
 
 Editor de projetos de testes para PCBs. Produz arquivos `.bancada` que são instalados e executados pelo [BPCB](https://github.com/IcaroRamosDM/BPCB).
 
-Na versão 0.6.5, você monta uma sequência no editor, escolhe os canais e simula cada etapa antes de exportar o pacote para o BPCB.
+Na versão 0.7.0, escolha **Português (BR)**, **English** ou **Español** no seletor **Idioma**, no alto da janela. A escolha vale para os formulários, os avisos, o depurador e o manual em PDF. O Studio lembra a escolha ao reabrir. Títulos, notas, identificadores e fórmulas de um projeto existente permanecem como o autor os escreveu.
 
 [Primeira simulação](HOW_TO_USE.md) · [English](#english) · [Español](#español) · [Direitos e contato](LICENSE.txt)
 
@@ -14,7 +14,7 @@ As margens de tolerância incluem os valores exatamente sobre o limite. O progra
 
 ## Criar e conferir o divisor resistivo
 
-Clique em **Abrir exemplo** e depois em **Salvar**. Escolha uma pasta para o projeto `.bpcb`. Em **Testes e etapas**, selecione **Resistência por divisor** e clique em **Simular teste**. A entrada de 5 V e a leitura central de 2,5 V devem resultar em **1.000 Ω**.
+Escolha o idioma antes de clicar em **Abrir exemplo**. Depois clique em **Salvar**. Escolha uma pasta para o projeto `.bpcb`. Em **Testes e etapas**, selecione **Resistência por divisor** e clique em **Simular teste**. A entrada de 5 V e a leitura central de 2,5 V devem resultar em **1.000 Ω**.
 
 ![BPCB Studio com o exemplo do divisor aberto e as instruções de simulação](docs/divisor.png)
 
@@ -51,15 +51,23 @@ Abra um projeto em `examples/`, confira as entradas e as unidades e rode a simul
 
 ## English
 
+In 0.7.0, select **English** from **Idioma** in the upper right. The setting applies to forms, diagnostics, the debugger and PDF manuals. Studio remembers it on restart. Existing project titles, notes, identifiers and formulas stay as written.
+
 On Debian or Ubuntu, review the dependencies in `scripts/instalar-dependencias.sh` before running `bash scripts/instalar-dependencias.sh` and `bash scripts/compilar.sh` from the project root. The build script verifies the FLTK download, compiles the application and runs the offline tests.
 
 BPCB Studio is an editor and simulator for electronic board tests. Keep your editable `.bpcb` file and export a `.bancada` package for [BPCB](https://github.com/IcaroRamosDM/BPCB).
 
 Run `./trabalho/build/bpcb_studio`. Choose English in the language selector, click **Open example** and **Save** the project. Select the resistor divider test and click **Simulate test**. With a 5 V input and a 2.5 V midpoint, the expected result is **1,000 Ω**. **Debug** lets you inspect each step. See the [UART example](HOW_TO_USE.md#english) to try a different sequence.
 
-[Rights and permissions](LICENSE.txt)
+![English editor with the four steps of the resistor divider test](docs/divider-en.png)
+
+An embedded NUL in the expected bytes, received bytes or mask makes the comparison inconclusive. Review the complete fields before retrying. Values exactly on the tolerance boundary are accepted.
+
+[Communication](docs/COMUNICACAO.md#english) · [Lab](docs/LABORATORIO.md#english) · [Debugger](docs/WORKBENCH.md#english) · [Rights and permissions](LICENSE.txt)
 
 ## Español
+
+En la versión 0.7.0, elige **Español** en **Idioma**, arriba a la derecha. Los formularios, los avisos, el depurador y el manual en PDF usan esta opción. Studio recuerda la selección al volver a abrirse. Se conservan los títulos, las notas, los identificadores y las fórmulas de proyectos existentes.
 
 En Debian o Ubuntu, revisa las dependencias en `scripts/instalar-dependencias.sh`. Desde la raíz del proyecto, ejecuta `bash scripts/instalar-dependencias.sh` y después `bash scripts/compilar.sh`. El proceso verifica la descarga de FLTK, compila el programa y ejecuta las pruebas sin hardware.
 
@@ -67,7 +75,11 @@ BPCB Studio permite editar y simular pruebas de placas electrónicas. Conserva e
 
 Abre `./trabalho/build/bpcb_studio`. Selecciona español en el menú de idiomas, pulsa **Abrir ejemplo** y **Guardar**. Elige la prueba del divisor y pulsa **Simular prueba**. Con 5 V de entrada y 2,5 V en el punto central, el resultado esperado es **1.000 Ω**. **Depurar** permite examinar cada paso. Prueba también el [ejemplo UART](HOW_TO_USE.md#español).
 
-[Derechos y permisos](LICENSE.txt)
+![Editor en español con los cuatro pasos de la prueba del divisor](docs/divisor-es.png)
+
+Un carácter NUL interno en los bytes esperados, recibidos o en la máscara deja la comparación sin conclusión. Revisa los campos completos antes de repetir la prueba. Se aceptan valores que coincidan exactamente con el límite de tolerancia.
+
+[Comunicación](docs/COMUNICACAO.md#español) · [Laboratorio](docs/LABORATORIO.md#español) · [Depurador](docs/WORKBENCH.md#español) · [Derechos y permisos](LICENSE.txt)
 
 ## Autor
 

@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "bancada.h"
+#include "../../core/localization.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
@@ -230,7 +231,13 @@ static int native_run(bc_job *j, json_object **result, bc_error *e) {
     posix_spawn_file_actions_adddup2(&fa, out[1], STDERR_FILENO);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
     posix_spawnattr_setpgroup(&attr, 0);
-    char *argv[] = {exe, NULL};
+    /* Só o simulador local recebe o idioma. O pacote e o protocolo
+     * JSON do BPCB continuam independentes das preferências do editor. */
+    char *argv[] = {exe, NULL, NULL, NULL};
+    if (!strcmp(bc_str(request, "mode"), "simulation") && bs_current_language() != BS_PT_BR) {
+        argv[1] = "--lang";
+        argv[2] = (char *)bs_language_tag();
+    }
     int spawn = posix_spawn(&pid, exe, &fa, &attr, argv, environ);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
@@ -284,7 +291,7 @@ static int native_run(bc_job *j, json_object **result, bc_error *e) {
 #else
             kill(-pid, SIGTERM);
 #endif
-            emit(j, message("status", "Parada solicitada. Estado fisico nao confirmado."));
+            emit(j, message("status", bs_text("Parada solicitada. Estado fisico nao confirmado.")));
         }
 #ifdef _WIN32
         if (stop_at && instant - stop_at > 8.0)
@@ -366,8 +373,8 @@ static int native_run(bc_job *j, json_object **result, bc_error *e) {
                             atomic_store(&j->stop, 1);
                         } else {
                             if (!strcmp(bc_str(t, "mode"), "simulation"))
-                                json_object_object_add(ev, "source",
-                                                       json_object_new_string("Simulação"));
+                                json_object_object_add(
+                                    ev, "source", json_object_new_string(bs_text("Simulação")));
                             bc_assess(ev);
                             time_t wall = time(NULL);
                             struct tm local;
@@ -508,10 +515,10 @@ static void *work(void *arg) {
         rc = bc_fail(&e, "Operacao desconhecida.");
     if (e.text[0])
         rc = -1;
-    json_object *end =
-        message("finished", rc < 0    ? e.text
-                            : rc == 1 ? "Execução interrompida. Estado físico não confirmado."
-                                      : "Operação concluída.");
+    json_object *end = message(
+        "finished", rc < 0    ? e.text
+                    : rc == 1 ? bs_text("Execução interrompida. Estado físico não confirmado.")
+                              : bs_text("Operação concluída."));
     json_object_object_add(end, "status",
                            json_object_new_string(rc < 0    ? "error"
                                                   : rc == 1 ? "cancelled"

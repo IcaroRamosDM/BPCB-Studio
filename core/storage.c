@@ -258,7 +258,7 @@ int bs_asset_pdf(const char *source, const char *destination, bc_error *e) {
     cairo_surface_destroy(surface);
     g_object_unref(handle);
     if (!ok) {
-        bc_fail(e, "Converter SVG: %s", err ? err->message : "erro ao escrever PDF");
+        bc_fail(e, "Converter SVG: %s", err ? err->message : bs_text("erro ao escrever PDF"));
         g_clear_error(&err);
         unlink(destination);
         return -1;
@@ -268,7 +268,7 @@ int bs_asset_pdf(const char *source, const char *destination, bc_error *e) {
 
 static void notes_footer(cairo_t *cr, unsigned page) {
     char label[120];
-    snprintf(label, sizeof label, "BPCB Studio " BS_VERSION " | Página %u", page);
+    snprintf(label, sizeof label, bs_text("BPCB Studio %s | Página %u"), BS_VERSION, page);
     cairo_save(cr);
     cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(cr, 8);
@@ -447,7 +447,7 @@ int bs_export(json_object *project, const char *project_path, const char *worker
             bs_notes_pdf(notes, dest, e) < 0)
             goto done;
         json_object *d = json_object_new_object();
-        json_object_object_add(d, "title", json_object_new_string("● Notas da bancada"));
+        json_object_object_add(d, "title", json_object_new_string(bs_text("● Notas da bancada")));
         json_object_object_add(d, "file", json_object_new_string("docs/notas.pdf"));
         json_object_array_add(compiled, d);
     }
@@ -456,8 +456,9 @@ int bs_export(json_object *project, const char *project_path, const char *worker
             bs_manual(project, dest, e) < 0)
             goto done;
         json_object *d = json_object_new_object();
-        json_object_object_add(d, "title",
-                               json_object_new_string("Manual da bancada · procedimento e versão"));
+        json_object_object_add(
+            d, "title",
+            json_object_new_string(bs_text("Manual da bancada · procedimento e versão")));
         json_object_object_add(d, "file", json_object_new_string("docs/manual.pdf"));
         json_object_array_add(compiled, d);
     }

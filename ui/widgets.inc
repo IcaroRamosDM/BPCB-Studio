@@ -52,7 +52,7 @@ static void colors() {
 static void preferences(bool save) {
     Fl_Preferences settings(Fl_Preferences::USER, "BPCB", "Studio");
     if (save) {
-        settings.set("language", static_cast<int>(language));
+        settings.set("language", static_cast<int>(bs_current_language()));
         settings.set("theme", high_contrast ? 2 : dark ? 1 : 0);
         return;
     }
@@ -60,7 +60,7 @@ static void preferences(bool save) {
     settings.get("language", locale, 0);
     settings.get("theme", theme, 0);
     if (locale >= 0 && locale <= 2)
-        language = static_cast<Language>(locale);
+        bs_select_language(static_cast<bs_language>(locale));
     high_contrast = theme == 2;
     dark = theme == 1 || high_contrast;
 }

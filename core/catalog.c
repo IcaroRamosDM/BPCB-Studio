@@ -47,8 +47,8 @@ static const catalog catalogs[] = {
 const char *bs_kind_label(const char *kind) {
     for (size_t i = 0; i < sizeof catalogs / sizeof *catalogs; i++)
         if (!strcmp(kind, catalogs[i].kind))
-            return catalogs[i].label;
-    return "Cadastro";
+            return bs_text(catalogs[i].label);
+    return bs_text("Cadastro");
 }
 
 json_object *bs_catalog(const char *kind) {
@@ -82,11 +82,72 @@ json_object *bs_catalog(const char *kind) {
     return json_object_new_array();
 }
 
+static void translate_attribute(json_object *entry, const char *key) {
+    const char *source = bc_str(entry, key);
+    const char *text = bs_text(source);
+    if (source != text)
+        json_object_object_add(entry, key, json_object_new_string(text));
+}
+
+/* Traduz uma cópia recém-criada, sem modificar as declarações usadas na validação. */
+json_object *bs_display_catalog(const char *kind) {
+    json_object *catalog = bs_catalog(kind);
+    if (!catalog || bs_current_language() == BS_PT_BR)
+        return catalog;
+    for (size_t i = 0; i < json_object_array_length(catalog); i++) {
+        json_object *field = json_object_array_get_idx(catalog, i);
+        translate_attribute(field, "label");
+        translate_attribute(field, "help");
+        json_object *options = bc_get(field, "options");
+        for (size_t j = 0; options && j < json_object_array_length(options); j++)
+            translate_attribute(json_object_array_get_idx(options, j), "label");
+    }
+    return catalog;
+}
+
+const char *bs_choice_label(json_object *catalog, const char *key, const char *value) {
+    for (size_t i = 0; catalog && i < json_object_array_length(catalog); i++) {
+        json_object *field = json_object_array_get_idx(catalog, i);
+        if (strcmp(bc_str(field, "key"), key))
+            continue;
+        json_object *options = bc_get(field, "options");
+        for (size_t j = 0; options && j < json_object_array_length(options); j++) {
+            json_object *choice = json_object_array_get_idx(options, j);
+            if (!strcmp(bc_str(choice, "id"), value))
+                return bc_str(choice, "label");
+        }
+        break;
+    }
+    return value;
+}
+
+json_object *bs_frame_example(void) {
+    json_object *example = bc_frame_example();
+    if (example) {
+        translate_attribute(example, "name");
+        json_object *items = bc_get(example, "fields");
+        for (size_t i = 0; items && i < json_object_array_length(items); ++i)
+            translate_attribute(json_object_array_get_idx(items, i), "unit");
+    }
+    return example;
+}
+
 json_object *bs_defaults(const char *kind) {
     json_object *fields = bs_catalog(kind), *o = json_object_new_object();
     for (size_t i = 0; i < json_object_array_length(fields); i++) {
         json_object *f = json_object_array_get_idx(fields, i);
-        json_object_object_add(o, bc_str(f, "key"), json_object_get(bc_get(f, "default")));
+        /* Apenas o texto inicial de novos cadastros pode mudar de idioma.
+         * Valores de listas, códigos e conteúdo de projetos não são traduzidos. */
+        const char *key = bc_str(f, "key");
+        json_object *value = bc_get(f, "default");
+        if (json_object_is_type(value, json_type_string) &&
+            (!strcmp(key, "pcb") || !strcmp(key, "session_title") || !strcmp(key, "name") ||
+             !strcmp(key, "label") || !strcmp(key, "return") || !strcmp(key, "title") ||
+             !strcmp(key, "message")))
+            json_object_object_add(o, key,
+                                   json_object_new_string(bs_text(json_object_get_string(value))));
+        else
+            json_object_object_add(o, key, json_object_get(value));
     }
     json_object_put(fields);
     return o;
@@ -139,7 +200,8 @@ int bs_form(const char *kind, json_object *raw, json_object **out, bc_error *e) 
     int rc = -1;
     for (size_t i = 0; i < json_object_array_length(fields); i++) {
         json_object *f = json_object_array_get_idx(fields, i);
-        const char *key = bc_str(f, "key"), *title = bc_str(f, "label"), *type = bc_str(f, "type");
+        const char *key = bc_str(f, "key"), *title = bs_text(bc_str(f, "label")),
+                   *type = bc_str(f, "type");
         json_object *v = bc_get(raw, key);
         if (!v)
             v = bc_get(f, "default");

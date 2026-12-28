@@ -44,7 +44,7 @@ struct Simulation : Fl_Double_Window {
         bc_job_reply(job, bc_str(debug_pending, "id"), 1);
         json_object_put(debug_pending);
         debug_pending = nullptr;
-        debug_state->copy_label("Executando a etapa…");
+        debug_state->copy_label(tr("Executando a etapa…", "Running step…", "Ejecutando el paso…"));
         debug_continue->deactivate();
         debug_step->deactivate();
     }
@@ -55,7 +55,8 @@ struct Simulation : Fl_Double_Window {
                      step_ids[(size_t)index] == bc_str(e, "step_id");
         if (!valid) {
             bc_job_cancel(job);
-            debug_state->copy_label("Etapa de depuração inválida.");
+            debug_state->copy_label(tr("Etapa de depuração inválida.", "Invalid debugging step.",
+                                       "Paso de depuración no válido."));
             return;
         }
         std::string line = std::to_string((unsigned)bc_num(e, "visit")) + " · " +
@@ -68,10 +69,13 @@ struct Simulation : Fl_Double_Window {
         debug_path->bottomline(debug_path->size());
         debug_path->select(debug_path->size());
         breakpoints->highlight(index + 1);
-        variables = std::string("Antes da etapa: ") + bc_str(e, "step_id") + "\n" +
+        variables = std::string(tr("Antes da etapa: ", "Before step: ", "Antes del paso: ")) +
+                    bc_str(e, "step_id") + "\n" +
                     json_object_to_json_string_ext(bc_get(e, "variables"), JSON_C_TO_STRING_PRETTY);
         if (json_object_get_boolean(bc_get(e, "variables_truncated")))
-            variables += "\nExibição limitada a 256 variáveis / 20 KiB.";
+            variables += tr("\nExibição limitada a 256 variáveis / 20 KiB.",
+                            "\nShowing up to 256 variables or 20 KiB.",
+                            "\nSe muestran hasta 256 variables o 20 KiB.");
         debug_variables->buffer.text(variables.c_str());
         json_object_put(debug_pending);
         debug_pending = bc_clone(e);
@@ -81,11 +85,17 @@ struct Simulation : Fl_Double_Window {
         }
         debug_running = false;
         debug_tabs->value(debug_page);
-        debug_state->copy_label((std::string("Pausado antes de ") + bc_str(e, "step_id")).c_str());
+        debug_state->copy_label(
+            (std::string(tr("Pausado antes de ", "Paused before ", "En pausa antes de ")) +
+             bc_str(e, "step_id"))
+                .c_str());
         debug_continue->activate();
         debug_step->activate();
-        state->copy_label(
-            "Simulação pausada. Avançar executa uma etapa; Continuar respeita os pontos marcados.");
+        state->copy_label(tr(
+            "Simulação pausada. Avançar executa uma etapa; Continuar respeita os pontos marcados.",
+            "Simulation paused. Step executes one step. Continue runs to the next breakpoint.",
+            "Simulación en pausa. Avanzar ejecuta un paso. Continuar se detiene en el próximo "
+            "punto de parada."));
     }
 
     std::string root, last_step_message;
@@ -102,47 +112,72 @@ struct Simulation : Fl_Double_Window {
     Fl_Choice *reading_unit = nullptr, *chart_signal = nullptr;
     Fl_Double_Window *chart_window = nullptr;
     TracePlot *chart = nullptr;
-    std::string variables = "Nenhuma etapa executada.";
+    std::string variables =
+        tr("Nenhuma etapa executada.", "No steps run yet.", "Aún no se ha ejecutado ningún paso.");
 
     Simulation(const std::string &root_, const std::string &board, const std::string &test,
                bool debug = false, json_object *steps = nullptr)
-        : Fl_Double_Window(1040, 760, "BPCB Studio · Simulação"), debugging(debug), root(root_) {
+        : Fl_Double_Window(1040, 760,
+                           tr("BPCB Studio · Simulação", "BPCB Studio · Simulation",
+                              "BPCB Studio · Simulación")),
+          debugging(debug), root(root_) {
         color(pal.bg);
         size_range(880, 620);
         begin();
-        ui_label(24, 20, 980, 40, "Simulação do teste", 25);
+        ui_label(24, 20, 980, 40,
+                 tr("Simulação do teste", "Test simulation", "Simulación de prueba"), 25);
         ui_label(24, 66, 980, 46,
-                 "Nenhum módulo USB será acessado. Leituras de sinais usam os valores de exemplo; "
-                 "as pausas aguardam sua resposta.",
+                 tr("Nenhum módulo USB será acessado. Leituras de sinais usam os valores de "
+                    "exemplo; as pausas aguardam sua resposta.",
+                    "USB is not used. Signal readings use sample values. When the sequence pauses, "
+                    "it waits for your response.",
+                    "No se accede a USB. Las lecturas de señales usan valores de ejemplo. Las "
+                    "pausas esperan tu respuesta."),
                  14, pal.muted);
-        state = ui_label(24, 126, 980, 42, "Preparando o executor…", 15);
+        state = ui_label(
+            24, 126, 980, 42,
+            tr("Preparando o executor…", "Preparing runner…", "Preparando el ejecutor…"), 15);
         if (debugging) {
             debug_tabs = new SectionTabs(24, 174, 992, 510);
-            debug_results_page = new Fl_Group(24, 204, 992, 480, "Resultados e log");
+            debug_results_page =
+                new Fl_Group(24, 204, 992, 480,
+                             tr("Resultados e log", "Results and log", "Resultados y registro"));
         }
         results = new Grid(24, debugging ? 214 : 180, 992, debugging ? 176 : 210);
-        results->data({"RESULTADO", "VALOR", "AVALIAÇÃO"}, {}, {.40, .20, .40});
-        trace_caption = ui_label(24, 412, 992, 28, "Etapas executadas", 15);
+        results->data({tr("RESULTADO", "RESULT", "RESULTADO"), tr("VALOR", "VALUE", "VALOR"),
+                       tr("AVALIAÇÃO", "ASSESSMENT", "EVALUACIÓN")},
+                      {}, {.40, .20, .40});
+        trace_caption = ui_label(
+            24, 412, 992, 28, tr("Etapas executadas", "Completed steps", "Pasos ejecutados"), 15);
         trace = new TextPanel(24, 444, 992, 230);
         if (debugging) {
             debug_results_page->end();
             debug_tabs->end();
             begin();
         }
-        graph_button = new Action(24, 700, 160, 38, "Gráficos", [this] {
+        graph_button = new Action(24, 700, 160, 38, tr("Gráficos", "Charts", "Gráficos"), [this] {
             chart_window->show();
         });
-        variables_button = new Action(198, 700, 170, 38, "Variáveis", [this] {
-            message("Estado da sequência", variables);
-        });
-        finish = new Action(838, 700, 178, 38, "Interromper", [this] {
+        variables_button =
+            new Action(198, 700, 170, 38, tr("Variáveis", "Variables", "Variables"), [this] {
+                message(tr("Estado da sequência", "Sequence state", "Estado de la secuencia"),
+                        variables);
+            });
+        finish = new Action(838, 700, 178, 38, tr("Interromper", "Stop", "Detener"), [this] {
             close_or_stop();
         });
         if (debugging) {
             debug_tabs->begin();
-            debug_page = new Fl_Group(24, 204, 992, 480, "Depurador");
-            debug_state = ui_label(40, 218, 944, 34, "Aguardando a primeira etapa…", 15);
-            ui_label(40, 260, 440, 24, "Pontos de parada · próxima etapa destacada", 13, pal.muted);
+            debug_page = new Fl_Group(24, 204, 992, 480, tr("Depurador", "Debugger", "Depurador"));
+            debug_state = ui_label(40, 218, 944, 34,
+                                   tr("Aguardando a primeira etapa…", "Waiting for the first step…",
+                                      "Esperando el primer paso…"),
+                                   15);
+            ui_label(40, 260, 440, 24,
+                     tr("Pontos de parada · próxima etapa destacada",
+                        "Breakpoints · next step highlighted",
+                        "Puntos de parada · próximo paso resaltado"),
+                     13, pal.muted);
             breakpoints = new DebugBreakpoints(40, 292, 440, 226);
             breakpoints->color(pal.card);
             breakpoints->textcolor(pal.ink);
@@ -152,25 +187,37 @@ struct Simulation : Fl_Double_Window {
                 step_ids.emplace_back(bc_str(s, "id"));
                 breakpoints->add((step_ids.back() + " · " + bc_str(s, "title")).c_str());
             }
-            ui_label(504, 260, 480, 24, "Variáveis antes da próxima etapa", 13, pal.muted);
+            ui_label(504, 260, 480, 24,
+                     tr("Variáveis antes da próxima etapa", "Variables before the next step",
+                        "Variables antes del próximo paso"),
+                     13, pal.muted);
             debug_variables = new TextPanel(504, 292, 480, 226);
-            debug_continue = new Action(40, 536, 180, 36, "Continuar", [this] {
-                debug_release(true);
-            });
-            debug_step = new Action(236, 536, 180, 36, "Avançar etapa", [this] {
-                debug_release(false);
-            });
-            debug_pause = new Action(432, 536, 180, 36, "Pausar", [this] {
+            debug_continue =
+                new Action(40, 536, 180, 36, tr("Continuar", "Continue", "Continuar"), [this] {
+                    debug_release(true);
+                });
+            debug_step =
+                new Action(236, 536, 180, 36, tr("Avançar etapa", "Step", "Avanzar"), [this] {
+                    debug_release(false);
+                });
+            debug_pause = new Action(432, 536, 180, 36, tr("Pausar", "Pause", "Pausa"), [this] {
                 debug_running = false;
-                debug_state->copy_label("Pausa solicitada para a próxima etapa.");
+                debug_state->copy_label(tr("Pausa solicitada para a próxima etapa.",
+                                           "Will pause before the next step.",
+                                           "Se pausará antes del próximo paso."));
             });
-            debug_inspect = new Action(628, 536, 180, 36, "Inspecionar", [this] {
-                message("Variáveis e estado", variables);
-            });
+            debug_inspect =
+                new Action(628, 536, 180, 36, tr("Inspecionar", "Inspect", "Inspeccionar"), [this] {
+                    message(tr("Variáveis e estado", "Variables and state", "Variables y estado"),
+                            variables);
+                });
             debug_continue->deactivate();
             debug_step->deactivate();
-            path_caption = ui_label(40, 584, 944, 24, "Caminho percorrido (últimas 512 etapas)", 13,
-                                    pal.muted);
+            path_caption =
+                ui_label(40, 584, 944, 24,
+                         tr("Caminho percorrido (últimas 512 etapas)",
+                            "Execution path (last 512 steps)", "Recorrido (últimos 512 pasos)"),
+                         13, pal.muted);
             debug_path = new Fl_Hold_Browser(40, 614, 944, 54);
             debug_path->textsize(13);
             debug_path->color(pal.card);
@@ -187,7 +234,10 @@ struct Simulation : Fl_Double_Window {
                 ((Simulation *)ctx)->close_or_stop();
             },
             this);
-        chart_window = new Fl_Double_Window(1000, 650, "BPCB Studio · Gráficos da simulação");
+        chart_window = new Fl_Double_Window(1000, 650,
+                                            tr("BPCB Studio · Gráficos da simulação",
+                                               "BPCB Studio · Simulation charts",
+                                               "BPCB Studio · Gráficos de simulación"));
         chart_window->color(pal.bg);
         chart_window->begin();
         chart_signal = new Selector(24, 20, 420, 36);
@@ -199,7 +249,7 @@ struct Simulation : Fl_Double_Window {
                     s->chart->select(s->chart_signal->text());
             },
             this);
-        new Action(460, 20, 90, 36, "Ajustar", [this] {
+        new Action(460, 20, 90, 36, tr("Ajustar", "Fit", "Ajustar"), [this] {
             chart->fit();
         });
         new Action(564, 20, 110, 36, "CSV", [this] {
@@ -208,7 +258,7 @@ struct Simulation : Fl_Double_Window {
         new Action(688, 20, 110, 36, "PNG", [this] {
             export_graph(true);
         });
-        new Action(812, 20, 160, 36, "Voltar", [this] {
+        new Action(812, 20, 160, 36, tr("Voltar", "Back", "Volver"), [this] {
             chart_window->hide();
         });
         chart = new TracePlot();
@@ -231,8 +281,10 @@ struct Simulation : Fl_Double_Window {
                 },
                 this);
         else {
-            state->copy_label("Não foi possível iniciar a simulação.");
-            finish->copy_label("Fechar");
+            state->copy_label(tr("Não foi possível iniciar a simulação.",
+                                 "Could not start simulation.",
+                                 "No se pudo iniciar la simulación."));
+            finish->copy_label(tr("Fechar", "Close", "Cerrar"));
         }
         if (debugging) {
             int sx = 0, sy = 0, sw = 0, sh = 0;
@@ -314,7 +366,8 @@ struct Simulation : Fl_Double_Window {
         if (job && !bc_job_finished(job)) {
             close_prompt();
             bc_job_cancel(job);
-            state->copy_label("Interrompendo a sequência…");
+            state->copy_label(
+                tr("Interrompendo a sequência…", "Stopping sequence…", "Deteniendo la secuencia…"));
             finish->deactivate();
         } else
             hide();
@@ -323,15 +376,25 @@ struct Simulation : Fl_Double_Window {
     void ask(json_object *e) {
         close_prompt();
         pending = json_object_get(e);
-        prompt = new Fl_Double_Window(730, 540, "BPCB Studio · Etapa aguardando confirmação");
+        prompt = new Fl_Double_Window(730, 540,
+                                      tr("BPCB Studio · Etapa aguardando confirmação",
+                                         "BPCB Studio · Step awaiting confirmation",
+                                         "BPCB Studio · Paso pendiente de confirmación"));
         prompt->color(pal.bg);
         prompt->begin();
         bool number = json_object_get_boolean(bc_get(e, "number"));
-        ui_label(24, 22, 682, 38, number ? "Informe a medição" : "Confirme para continuar", 23);
+        ui_label(24, 22, 682, 38,
+                 number ? tr("Informe a medição", "Enter the measurement", "Introduce la medición")
+                        : tr("Confirme para continuar", "Confirm to continue",
+                             "Confirma para continuar"),
+                 23);
         new TextPanel(24, 80, 682, 282, bc_str(e, "message"));
         if (number) {
             char range[180];
-            snprintf(range, sizeof range, "Faixa de aprovação: %.8g a %.8g (na unidade base)",
+            snprintf(range, sizeof range,
+                     tr("Faixa de aprovação: %.8g a %.8g (na unidade base)",
+                        "Passing range: %.8g to %.8g (base unit)",
+                        "Intervalo aceptable: %.8g a %.8g (unidad base)"),
                      bc_num(e, "min"), bc_num(e, "max"));
             ui_label(24, 380, 682, 22, range, 13, pal.muted);
             value_input = new Fl_Input(24, 410, 532, 38);
@@ -367,11 +430,11 @@ struct Simulation : Fl_Double_Window {
             }
         }
         validation = ui_label(24, 458, 682, 22, "", 12, pal.error);
-        new Action(398, 492, 132, 34, "Interromper", [this] {
+        new Action(398, 492, 132, 34, tr("Interromper", "Stop", "Detener"), [this] {
             close_or_stop();
         });
         new Action(
-            546, 492, 160, 34, "Continuar",
+            546, 492, 160, 34, tr("Continuar", "Continue", "Continuar"),
             [this] {
                 answer();
             },
@@ -424,14 +487,21 @@ struct Simulation : Fl_Double_Window {
 
     void export_graph(bool png) {
         if (chart->series.empty()) {
-            message("Gráfico vazio", "Marque Gráfico no sinal ou na etapa e execute a simulação.");
+            message(tr("Gráfico vazio", "Empty chart", "Gráfico vacío"),
+                    tr("Marque Gráfico no sinal ou na etapa e execute a simulação.",
+                       "Enable Chart for the signal or step and run the simulation.",
+                       "Activa Gráfico en la señal o el paso y ejecuta la simulación."));
             return;
         }
         Fl_Native_File_Chooser chooser;
-        chooser.title(png ? "Exportar gráfico PNG" : "Exportar amostras CSV");
+        chooser.title(
+            png ? tr("Exportar gráfico PNG", "Export chart as PNG", "Exportar gráfico PNG")
+                : tr("Exportar amostras CSV", "Export samples as CSV", "Exportar muestras CSV"));
         chooser.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
         chooser.filter(png ? "PNG\t*.png" : "CSV\t*.csv");
-        chooser.preset_file(png ? "Studio-grafico.png" : "Studio-amostras.csv");
+        chooser.preset_file(
+            png ? tr("Studio-grafico.png", "Studio-chart.png", "Studio-grafico.png")
+                : tr("Studio-amostras.csv", "Studio-samples.csv", "Studio-muestras.csv"));
         if (chooser.show() != 0 || !chooser.filename())
             return;
         json_object *data = chart->snapshot();
@@ -439,7 +509,8 @@ struct Simulation : Fl_Double_Window {
         int rc = png ? bc_plot_png(data, chooser.filename(), &e)
                      : bc_plot_csv(data, chooser.filename(), &e);
         json_object_put(data);
-        message(rc ? "Exportação não concluída" : "Gráfico exportado",
+        message(rc ? tr("Exportação não concluída", "Export failed", "Error al exportar")
+                   : tr("Gráfico exportado", "Chart exported", "Gráfico exportado"),
                 rc ? e.text : chooser.filename());
     }
 
@@ -449,7 +520,7 @@ struct Simulation : Fl_Double_Window {
         auto *values = bc_get(event, "variables");
         state->copy_label(message.c_str());
         if (values) {
-            variables = std::string("Etapa: ") + step + "\n" +
+            variables = std::string(tr("Etapa: ", "Step: ", "Paso: ")) + step + "\n" +
                         json_object_to_json_string_ext(values, JSON_C_TO_STRING_PRETTY);
         }
 
@@ -490,11 +561,17 @@ struct Simulation : Fl_Double_Window {
                 char val[160];
                 snprintf(val, sizeof val, "%.8g %s", bc_num(e, "value"), bc_str(e, "unit"));
                 std::string verdict = bc_str(e, "verdict");
-                std::string mark = verdict == "pass"   ? "✓ Dentro da tolerância"
-                                   : verdict == "fail" ? "× Fora da tolerância"
-                                                       : "Sem comparação";
+                std::string mark =
+                    verdict == "pass" ? tr("✓ Dentro da tolerância", "✓ Within tolerance",
+                                           "✓ Dentro de tolerancia")
+                    : verdict == "fail"
+                        ? tr("× Fora da tolerância", "× Outside tolerance", "× Fuera de tolerancia")
+                        : tr("Sem comparação", "No comparison", "Sin comparación");
                 rows.push_back({bc_str(e, "label"), val, mark + "\n" + bc_str(e, "criterion")});
-                results->data({"RESULTADO", "VALOR", "AVALIAÇÃO"}, rows, {.40, .20, .40});
+                results->data({tr("RESULTADO", "RESULT", "RESULTADO"),
+                               tr("VALOR", "VALUE", "VALOR"),
+                               tr("AVALIAÇÃO", "ASSESSMENT", "EVALUACIÓN")},
+                              rows, {.40, .20, .40});
             } else if (type == "finished") {
                 close_prompt();
                 json_object_put(debug_pending);
@@ -503,11 +580,12 @@ struct Simulation : Fl_Double_Window {
                     debug_continue->deactivate();
                     debug_step->deactivate();
                     debug_pause->deactivate();
-                    debug_state->copy_label("Depuração encerrada.");
+                    debug_state->copy_label(tr("Depuração encerrada.", "Debugging complete.",
+                                               "Depuración finalizada."));
                 }
                 state->copy_label(bc_str(e, "message"));
                 append(bc_str(e, "message"));
-                finish->copy_label("Fechar");
+                finish->copy_label(tr("Fechar", "Close", "Cerrar"));
                 finish->activate();
             }
             json_object_put(e);

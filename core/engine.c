@@ -65,8 +65,8 @@ static int reading_event(run *r, const char *label, const char *unit, double val
     json_object_object_add(ev, "label", json_object_new_string(label));
     json_object_object_add(ev, "unit", json_object_new_string(unit));
     json_object_object_add(ev, "value", json_object_new_double(value));
-    json_object_object_add(ev, "source",
-                           json_object_new_string(r->host->simulation ? "Simulação" : source));
+    json_object_object_add(
+        ev, "source", json_object_new_string(r->host->simulation ? bs_text("Simulação") : source));
     json_object_object_add(ev, "expected_min", json_object_new_double(low));
     json_object_object_add(ev, "expected_max", json_object_new_double(high));
     json_object_object_add(ev, "elapsed",
@@ -115,9 +115,10 @@ static int sample_event(run *r, json_object *s, double value, bc_error *e) {
                            json_object_new_double(r->host->clock(r->host->context) - r->started));
     json_object_object_add(values, label, json_object_new_double(value));
     json_object_object_add(ev, "values", values);
-    json_object_object_add(
-        ev, "source",
-        json_object_new_string(r->host->simulation ? "Simulação" : "Leitura da sequência Studio"));
+    json_object_object_add(ev, "source",
+                           json_object_new_string(r->host->simulation
+                                                      ? bs_text("Simulação")
+                                                      : bs_text("Leitura da sequência Studio")));
     const char *fields[] = {"plot_target", "plot_limit"}, *keys[] = {"target", "limit"};
     for (unsigned i = 0; i < 2; i++)
         if (*bc_str(r->step, fields[i])) {
@@ -164,7 +165,7 @@ static int read_signal(run *r, json_object *s, double *v, bc_error *e) {
         return -1;
     if (*v < bc_num(s, "min") || *v > bc_num(s, "max")) {
         reading_event(r, bc_str(s, "label"), bc_str(s, "unit"), *v, bc_num(s, "min"),
-                      bc_num(s, "max"), "ADC / canal da placa");
+                      bc_num(s, "max"), bs_text("ADC / canal da placa"));
         return bc_fail(
             e,
             "Leitura de %s fora dos limites cadastrados; valor registrado, sequência interrompida.",
@@ -220,8 +221,8 @@ static int cleanup(run *r, bc_error *e) {
                      0)) {
                 failed = 1;
                 char b[1000];
-                snprintf(b, sizeof b, "Encerramento de %s não confirmado: %s", bc_str(s, "label"),
-                         local.text);
+                snprintf(b, sizeof b, bs_text("Encerramento de %s não confirmado: %s"),
+                         bc_str(s, "label"), local.text);
                 emit(r, "status", b);
             }
         }
@@ -230,9 +231,10 @@ static int cleanup(run *r, bc_error *e) {
             e, "Falha no encerramento. Estado elétrico desconhecido; confira externamente.");
     if (json_object_object_length(r->touched))
         emit(r, "status",
-             r->host->simulation ? "Encerramento simulado concluído."
-                                 : "Comandos de encerramento enviados. A descarga e as tensões "
-                                   "físicas exigem medição.");
+             r->host->simulation
+                 ? bs_text("Encerramento simulado concluído.")
+                 : bs_text("Comandos de encerramento enviados. A descarga e as tensões "
+                           "físicas exigem medição."));
     return 0;
 }
 
@@ -261,15 +263,19 @@ static int prepare(run *r, bc_error *e) {
     char *text = bs_render(bc_str(bc_get(r->project, "board"), "connections"), r->vars, e);
     if (!text)
         return -1;
-    char *msg = malloc(strlen(text) + 400);
+    const size_t capacity = strlen(text) + 400;
+    char *msg = malloc(capacity);
     if (!msg) {
         free(text);
         return bc_fail(e, "Memória insuficiente.");
     }
-    sprintf(msg,
+    snprintf(
+        msg, capacity,
+        bs_text(
             "%s\n\n%sConfirme as conexões e as condições iniciais descritas acima. O cancelamento "
-            "interrompe a sequência.",
-            text, r->host->simulation ? "SIMULAÇÃO: nenhum acesso a hardware será feito.\n" : "");
+            "interrompe a sequência."),
+        text,
+        r->host->simulation ? bs_text("SIMULAÇÃO: nenhum acesso a hardware será feito.\n") : "");
     double ignored = 0;
     int rc = confirm(r, "studio_prepare", msg, 0, 0, 0, 120, &ignored, e);
     free(text);
@@ -408,8 +414,12 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
         if (host->simulation && strcmp(bc_str(r.test, "simulation_fault"), "none") &&
             *bc_str(r.test, "simulation_fault") &&
             !strcmp(bc_str(r.test, "simulation_at"), bc_str(s, "id"))) {
-            bc_fail(e, "Cenário simulado: %s antes da etapa %s.",
-                    bc_str(r.test, "simulation_fault"), bc_str(s, "title"));
+            json_object *choices = bs_display_catalog("test");
+            bc_fail(
+                e, "Cenário simulado: %s antes da etapa %s.",
+                bs_choice_label(choices, "simulation_fault", bc_str(r.test, "simulation_fault")),
+                bc_str(s, "title"));
+            json_object_put(choices);
             goto stop;
         }
         const char *type = bc_str(s, "type");
@@ -433,8 +443,8 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
                     bc_fail(e, "Memória insuficiente.");
                     goto stop;
                 }
-                snprintf(with_unit, cap, "%s\n\nUnidade: %s. Faixa aceita: %.8g a %.8g.", text,
-                         bc_str(s, "unit"), bc_num(s, "min"), bc_num(s, "max"));
+                snprintf(with_unit, cap, bs_text("%s\n\nUnidade: %s. Faixa aceita: %.8g a %.8g."),
+                         text, bc_str(s, "unit"), bc_num(s, "min"), bc_num(s, "max"));
                 free(text);
                 text = with_unit;
             }
@@ -468,7 +478,8 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
                 int outside = v < bc_num(s, "min") || v > bc_num(s, "max");
                 if (enabled(s, "record_reading") || outside)
                     reading_event(&r, bc_str(s, "title"), bc_str(s, "unit"), v, bc_num(s, "min"),
-                                  bc_num(s, "max"), "Medição externa confirmada pelo operador");
+                                  bc_num(s, "max"),
+                                  bs_text("Medição externa confirmada pelo operador"));
                 if (sample_event(&r, s, v, e) < 0)
                     goto stop;
                 if (outside) {
@@ -513,14 +524,15 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
             reading_event(&r, bc_str(s, "title"),
                           *bc_str(data, "unit")                        ? bc_str(data, "unit")
                           : !strcmp(bc_str(s, "comm_decode"), "count") ? "bytes"
-                                                                       : "código",
-                          v, -DBL_MAX, DBL_MAX, "Comunicação da PCB");
+                                                                       : bs_text("código"),
+                          v, -DBL_MAX, DBL_MAX, bs_text("Comunicação da PCB"));
             if (sample_event(&r, s, v, e) < 0)
                 goto stop;
             if (!json_object_get_boolean(bc_get(data, "matched"))) {
                 bc_fail(e, "Resposta/medição inválida (%s); sequência interrompida.",
-                        *bc_str(data, "message") ? bc_str(data, "message")
-                                                 : "divergência do critério de comunicação");
+                        *bc_str(data, "message")
+                            ? bs_text(bc_str(data, "message"))
+                            : bs_text("divergência do critério de comunicação"));
                 goto stop;
             }
         } else if (!strcmp(type, "delay")) {
@@ -557,7 +569,7 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
             for (;;) {
                 if (seen && host->clock(host->context) > until) {
                     reading_event(&r, bc_str(s, "title"), bc_str(sig, "unit"), v, bc_num(s, "min"),
-                                  bc_num(s, "max"), "Última leitura antes do timeout");
+                                  bc_num(s, "max"), bs_text("Última leitura antes do timeout"));
                     bc_fail(e, "Tempo esgotado em %s; última leitura %.8g %s.", bc_str(s, "title"),
                             v, bc_str(sig, "unit"));
                     goto stop;
@@ -575,7 +587,7 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
                     break;
                 if (host->clock(host->context) >= until) {
                     reading_event(&r, bc_str(s, "title"), bc_str(sig, "unit"), v, bc_num(s, "min"),
-                                  bc_num(s, "max"), "Última leitura antes do timeout");
+                                  bc_num(s, "max"), bs_text("Última leitura antes do timeout"));
                     bc_fail(e, "Tempo esgotado aguardando %s; última leitura %.8g %s.",
                             bc_str(sig, "label"), v, bc_str(sig, "unit"));
                     goto stop;
@@ -585,7 +597,7 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
             }
             if (enabled(s, "record_reading"))
                 reading_event(&r, bc_str(s, "title"), bc_str(sig, "unit"), v, bc_num(sig, "min"),
-                              bc_num(sig, "max"), "ADC / canal da placa");
+                              bc_num(sig, "max"), bs_text("ADC / canal da placa"));
         } else if (!strcmp(type, "calculate")) {
             if (eval(&r, s, "expression", &v, e) < 0 || sample_event(&r, s, v, e) < 0)
                 goto stop;
@@ -638,8 +650,9 @@ int bs_execute(json_object *project, const char *test_id, json_object *parameter
             json_object_object_add(
                 ev, "source",
                 json_object_new_string(
-                    host->simulation ? "Simulação"
-                                     : "Sequência BPCB Studio: medições e cálculos das etapas"));
+                    host->simulation
+                        ? bs_text("Simulação")
+                        : bs_text("Sequência BPCB Studio: medições e cálculos das etapas")));
             if (*bc_str(s, "reference")) {
                 double expected;
                 if (eval(&r, s, "reference", &expected, e) < 0) {

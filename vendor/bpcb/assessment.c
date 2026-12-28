@@ -1,4 +1,5 @@
 #include "bancada.h"
+#include "../../core/localization.h"
 #include "communication.h"
 #include <string.h>
 #include <math.h>
@@ -26,7 +27,8 @@ static int read_byte_field(json_object *measurement, const char *key, uint8_t by
 /* Comparacoes numericas ficam no nucleo, com criterio visivel e reproduzivel. */
 void bc_assess(json_object *measurement) {
     const char *verdict = "none";
-    char criterion[192] = "Sem referência definida";
+    char criterion[192];
+    snprintf(criterion, sizeof criterion, "%s", bs_text("Sem referência definida"));
     /* O json-c representa null com um ponteiro nulo. A presença da chave ainda
        importa: um critério recebido sem valor não deve aprovar pelo protocolo. */
     json_object *reference = NULL;
@@ -73,7 +75,7 @@ void bc_assess(json_object *measurement) {
         json_object_get_double(low) <= json_object_get_double(high)) {
         double minimum = json_object_get_double(low), maximum = json_object_get_double(high);
         verdict = value >= minimum && value <= maximum ? "pass" : "fail";
-        snprintf(criterion, sizeof criterion, "%.6g a %.6g %s", minimum, maximum,
+        snprintf(criterion, sizeof criterion, bs_text("%.6g a %.6g %s"), minimum, maximum,
                  bc_str(measurement, "unit"));
     }
     json_object *comparison = NULL, *protocol = NULL;
@@ -81,7 +83,8 @@ void bc_assess(json_object *measurement) {
     int has_protocol = json_object_object_get_ex(measurement, "communication_valid", &protocol);
     if (has_comparison && !json_object_is_type(comparison, json_type_boolean)) {
         verdict = "none";
-        snprintf(criterion, sizeof criterion, "Indicador de comparação de bytes inválido");
+        snprintf(criterion, sizeof criterion, "%s",
+                 bs_text("Indicador de comparação de bytes inválido"));
     } else if (json_object_get_boolean(comparison)) {
         uint8_t expected_bytes[BC_COMM_MAX], received[BC_COMM_MAX], mask[BC_COMM_MAX];
         size_t n = 0, r = 0, m = 0;
@@ -104,12 +107,12 @@ void bc_assess(json_object *measurement) {
                 if ((expected_bytes[i] & mask[i]) != (received[i] & mask[i]))
                     matched = 0;
             verdict = matched ? "pass" : "fail";
-            snprintf(criterion, sizeof criterion, "Comparação de %u bytes com máscara%s",
-                     (unsigned)n, bits ? " e comprimento em bits" : "");
+            snprintf(criterion, sizeof criterion, bs_text("Comparação de %u bytes com máscara%s"),
+                     (unsigned)n, bits ? bs_text(" e comprimento em bits") : "");
         } else {
             verdict = "none";
-            snprintf(criterion, sizeof criterion,
-                     "Comparação de bytes inválida ou incompleta; inconclusivo");
+            snprintf(criterion, sizeof criterion, "%s",
+                     bs_text("Comparação de bytes inválida ou incompleta; inconclusivo"));
         }
     }
     /* Receber um quadro válido não comprova que seus dados atendem ao ensaio. */
@@ -118,17 +121,16 @@ void bc_assess(json_object *measurement) {
              ((!has_low && !has_high) || (low && high && json_object_get_double(low) == -DBL_MAX &&
                                           json_object_get_double(high) == DBL_MAX))) {
         verdict = isfinite(value) ? "pass" : "fail";
-        snprintf(
-            criterion, sizeof criterion, "%s",
-            isfinite(value)
-                ? "Resposta válida do protocolo/componente; limites elétricos no critério do ensaio"
-                : "Valor de comunicação não finito");
+        snprintf(criterion, sizeof criterion, "%s",
+                 isfinite(value) ? bs_text("Resposta válida do protocolo/componente; limites "
+                                           "elétricos no critério do ensaio")
+                                 : bs_text("Valor de comunicação não finito"));
     }
     if (has_protocol &&
         (!json_object_is_type(protocol, json_type_boolean) || !json_object_get_boolean(protocol))) {
         verdict = "fail";
-        snprintf(criterion, sizeof criterion,
-                 "Protocolo/componente retornou resposta inválida ou incompleta");
+        snprintf(criterion, sizeof criterion, "%s",
+                 bs_text("Protocolo/componente retornou resposta inválida ou incompleta"));
     }
     json_object_object_add(measurement, "verdict", json_object_new_string(verdict));
     json_object_object_add(measurement, "criterion", json_object_new_string(criterion));

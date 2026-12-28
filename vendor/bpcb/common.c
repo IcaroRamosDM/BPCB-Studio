@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "bancada.h"
+#include "../../core/localization.h"
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -32,7 +33,7 @@ int bc_fail(bc_error *e, const char *fmt, ...) {
     if (e) {
         va_list ap;
         va_start(ap, fmt);
-        vsnprintf(e->text, sizeof e->text, fmt, ap);
+        vsnprintf(e->text, sizeof e->text, bs_text(fmt), ap);
         va_end(ap);
     }
     return -1;
