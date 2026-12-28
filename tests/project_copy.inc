@@ -1,0 +1,85 @@
+static void test_project_copy(void) {
+    bc_error error = {{0}};
+    char root[4096], original[4096], copy[4096], image[4096], blocked[4096];
+    CHECK(bs_temp_dir(root, "copy", &error) == 0);
+    CHECK(bc_path(original, sizeof original, root, "original.bpcb", &error) == 0);
+    CHECK(bc_path(copy, sizeof copy, root, "other/copy.bpcb", &error) == 0);
+    CHECK(bc_path(blocked, sizeof blocked, root, "original.bpcb/oops.bpcb", &error) == 0);
+    CHECK(bc_path(image, sizeof image, root, "drawing.svg", &error) == 0);
+    FILE *file = fopen(image, "wb");
+    CHECK(file);
+    CHECK(fputs("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", file) > 0);
+    CHECK(fclose(file) == 0);
+
+    json_object *project = bs_example();
+    json_object *board = bc_get(project, "board");
+    char first_save[4096];
+    CHECK(bc_path(first_save, sizeof first_save, root, "without-original.bpcb", &error) == 0);
+    CHECK(bs_save_project(first_save, project, "", &error) == BS_SAVE_OK);
+    CHECK(bs_document(project, original, image, "Drawing", "schematic", &error) == 0);
+    CHECK(bs_save(original, project, &error) == 0);
+    char before[65], after[65];
+    CHECK(bc_sha_file(original, before, &error) == 0);
+    char draft[32002];
+    memset(draft, 'a', 31998);
+    strcpy(draft + 31998, "á!");
+    str(board, "notes", draft);
+    CHECK(bs_save_project(original, project, NULL, &error) == BS_SAVE_NOTES);
+    CHECK(bs_save_project(copy, project, original, &error) == BS_SAVE_NOTES);
+    CHECK(access(copy, F_OK) < 0);
+    strcpy(draft + 31998, "a\xCC\x81");
+    str(board, "notes", draft);
+    CHECK(bs_save_project(copy, project, original, &error) == BS_SAVE_NOTES);
+    CHECK(access(copy, F_OK) < 0);
+    json_object_object_add(board, "notes", json_object_new_string_len("a\0b", 3));
+    CHECK(bs_save_project(copy, project, original, &error) == BS_SAVE_NOTES);
+    CHECK(access(copy, F_OK) < 0);
+    strcpy(draft + 31998, "á");
+    str(board, "notes", draft);
+    CHECK(bs_save_project(blocked, project, NULL, &error) == BS_SAVE_DESTINATION);
+    CHECK(bs_save_project(original, project, original, &error) == BS_SAVE_DESTINATION);
+    CHECK(bs_save_project(copy, project, original, &error) == BS_SAVE_OK);
+    json_object *reopened = bs_load(copy, &error);
+    CHECK(reopened && json_object_equal(project, reopened));
+    json_object_put(reopened);
+    CHECK(bs_save_project(copy, project, original, &error) == BS_SAVE_DESTINATION);
+
+    json_object *docs = bc_get(project, "documents");
+    const char *relative = bc_str(json_object_array_get_idx(docs, 0), "file");
+    char in_copy[4096], folder[4096], expected[65];
+    CHECK(bc_path(folder, sizeof folder, root, "other", &error) == 0);
+    CHECK(bc_path(in_copy, sizeof in_copy, folder, relative, &error) == 0);
+    CHECK(bc_sha_file(image, expected, &error) == 0);
+    CHECK(bc_sha_file(in_copy, after, &error) == 0 && !strcmp(expected, after));
+
+    char retry[4096];
+    CHECK(bc_path(retry, sizeof retry, folder, "retry.bpcb", &error) == 0);
+    CHECK(bs_save_project(retry, project, original, &error) == BS_SAVE_OK);
+    file = fopen(in_copy, "wb");
+    CHECK(file);
+    CHECK(fputs("existing", file) > 0);
+    CHECK(fclose(file) == 0);
+    CHECK(bc_sha_file(in_copy, expected, &error) == 0);
+    CHECK(bc_path(retry, sizeof retry, folder, "conflict.bpcb", &error) == 0);
+    CHECK(bs_save_project(retry, project, original, &error) == BS_SAVE_DESTINATION);
+    CHECK(access(retry, F_OK) < 0);
+    CHECK(bc_sha_file(in_copy, after, &error) == 0 && !strcmp(expected, after));
+#ifndef _WIN32
+    CHECK(symlink(original, retry) == 0);
+    CHECK(bs_save_project(retry, project, original, &error) == BS_SAVE_DESTINATION);
+    CHECK(unlink(retry) == 0);
+    CHECK(link(original, retry) == 0);
+    CHECK(bs_save_project(retry, project, original, &error) == BS_SAVE_DESTINATION);
+#endif
+    json_object *bad = json_object_new_object();
+    str(bad, "file", "assets/../outside.svg");
+    json_object_array_add(docs, bad);
+    CHECK(bc_path(retry, sizeof retry, root, "rollback/copy.bpcb", &error) == 0);
+    CHECK(bs_save_project(retry, project, original, &error) == BS_SAVE_DOCUMENTS);
+    CHECK(access(retry, F_OK) < 0);
+    CHECK(bc_path(folder, sizeof folder, root, "rollback/assets", &error) == 0);
+    CHECK(access(folder, F_OK) < 0);
+    CHECK(bc_sha_file(original, after, &error) == 0 && !strcmp(before, after));
+    json_object_put(project);
+    bs_remove_temp(root);
+}

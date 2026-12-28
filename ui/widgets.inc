@@ -1,29 +1,77 @@
-
 struct Palette {
     Fl_Color bg, card, ink, muted, line, accent, soft, error;
+    Fl_Color frame, violet, selected, warning;
 };
 
 static Palette pal;
 static bool dark = false;
+static bool high_contrast = false;
+
+static constexpr Fl_Color graphite = 0x18181600;
+static constexpr Fl_Color black = 0x07070700;
+static constexpr Fl_Color blue = 0x0254FD00;
+static constexpr Fl_Color sky = 0x0B81FF00;
+static constexpr Fl_Color violet = 0x7427F300;
+static constexpr Fl_Color lilac = 0x8D43E300;
+static constexpr Fl_Color yellow = 0xFFD21A00;
+
+static void draw_field_frame(int x, int y, int width, int height, Fl_Color fill) {
+    fl_color(fill);
+    fl_rounded_rectf(x, y, width, height, 6);
+    fl_color(pal.frame);
+    fl_rounded_rect(x, y, width, height, 6);
+}
+
+static constexpr Fl_Boxtype text_frame = FL_FREE_BOXTYPE;
+static constexpr Fl_Boxtype control_frame = static_cast<Fl_Boxtype>(FL_FREE_BOXTYPE + 1);
 
 static void colors() {
-    pal = dark ? Palette{fl_rgb_color(25, 29, 34),    fl_rgb_color(34, 40, 47),
-                         fl_rgb_color(231, 236, 241), fl_rgb_color(158, 173, 185),
-                         fl_rgb_color(64, 76, 88),    fl_rgb_color(108, 211, 185),
-                         fl_rgb_color(40, 69, 65),    fl_rgb_color(248, 142, 139)}
-               : Palette{fl_rgb_color(243, 245, 248), FL_WHITE,
-                         fl_rgb_color(30, 45, 61),    fl_rgb_color(99, 116, 132),
-                         fl_rgb_color(210, 219, 228), fl_rgb_color(23, 111, 99),
-                         fl_rgb_color(222, 240, 233), fl_rgb_color(174, 53, 57)};
-    Fl::background(dark ? 25 : 243, dark ? 29 : 245, dark ? 34 : 248);
-    Fl::background2(dark ? 34 : 255, dark ? 40 : 255, dark ? 47 : 255);
-    Fl::foreground(dark ? 231 : 30, dark ? 236 : 45, dark ? 241 : 61);
-    Fl::set_color(FL_SELECTION_COLOR, pal.soft);
+    if (high_contrast)
+        pal = {black,      black,      FL_WHITE, FL_WHITE,   FL_WHITE, yellow,
+               0x14376500, 0xFFADAA00, FL_WHITE, 0xD3B8FF00, yellow,   0x340B1000};
+    else if (dark)
+        pal = {0x0E101600, graphite,   0xF7F8FD00, 0xC0C5D100, 0x39414E00, 0x88BCFF00,
+               0x17355F00, 0xFFABAA00, 0x7A879B00, 0xC9ABFF00, sky,        0x411C2400};
+    else
+        pal = {0xF4F6FB00, FL_WHITE,   graphite,   0x48556A00, 0xDDE2EC00, blue,
+               0xE3EDFF00, 0xAB203100, 0x737E9100, violet,     blue,       0xFFECEF00};
+
+    unsigned char r, g, b;
+    Fl::get_color(pal.bg, r, g, b);
+    Fl::background(r, g, b);
+    Fl::get_color(pal.card, r, g, b);
+    Fl::background2(r, g, b);
+    Fl::get_color(pal.ink, r, g, b);
+    Fl::foreground(r, g, b);
+    Fl::set_color(FL_SELECTION_COLOR, dark ? yellow : blue);
+    Fl::set_boxtype(text_frame, draw_field_frame, 12, 10, 24, 20);
+    Fl::set_boxtype(control_frame, draw_field_frame, 5, 3, 10, 6);
+}
+
+// Os testes em tela virtual não devem ler nem modificar as preferências de uso.
+static void preferences(bool save) {
+    Fl_Preferences settings(Fl_Preferences::USER, "BPCB", "Studio");
+    if (save) {
+        settings.set("language", static_cast<int>(language));
+        settings.set("theme", high_contrast ? 2 : dark ? 1 : 0);
+        return;
+    }
+    int locale = 0, theme = 0;
+    settings.get("language", locale, 0);
+    settings.get("theme", theme, 0);
+    if (locale >= 0 && locale <= 2)
+        language = static_cast<Language>(locale);
+    high_contrast = theme == 2;
+    dark = theme == 1 || high_contrast;
 }
 
 struct Action : Fl_Button {
     std::function<void()> action;
     bool primary = false;
+    bool save_action = false;
+    bool navigation = false;
+    bool destructive = false;
+    bool hovered = false;
 
     Action(int x, int y, int w, int h, const char *text, std::function<void()> cb = {},
            bool strong = false)
@@ -39,19 +87,65 @@ struct Action : Fl_Button {
         });
     }
 
-    void draw() override {
-        fl_color(primary ? (active_r() ? pal.accent : pal.line) : pal.card);
-        fl_rectf(x(), y(), w(), h());
-        fl_color(pal.line);
-        fl_rect(x(), y(), w(), h());
-        fl_color(active_r() ? (primary ? (dark ? pal.bg : FL_WHITE) : pal.ink) : pal.muted);
-        fl_font(FL_HELVETICA, 14);
-        fl_draw(label() ? label() : "", x() + 10, y(), w() - 20, h(),
-                FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
-        if (Fl::focus() == this) {
-            fl_color(pal.accent);
-            fl_rect(x() + 2, y() + 2, w() - 4, h() - 4);
+    int handle(int event) override {
+        if (event == FL_ENTER || event == FL_LEAVE) {
+            hovered = event == FL_ENTER;
+            redraw();
         }
+        if (event == FL_KEYDOWN &&
+            (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter)) {
+            do_callback();
+            return 1;
+        }
+        return Fl_Button::handle(event);
+    }
+
+    void draw() override {
+        const bool enabled = active_r() != 0;
+        const bool strong = enabled && primary && !navigation;
+        const bool selected = enabled && primary && navigation;
+        const bool hot = enabled && (hovered || value() != 0);
+        Fl_Color fill = (selected || hot) ? pal.soft : pal.card;
+        Fl_Color ink = enabled ? pal.ink : pal.muted;
+        if (enabled && destructive)
+            ink = pal.error;
+        if (strong) {
+            fill = save_action ? yellow : pal.selected;
+            ink = (save_action || dark) ? black : FL_WHITE;
+            if (hot && !high_contrast)
+                fill = fl_color_average(fill, ink == black ? FL_WHITE : black, 0.90f);
+        } else if (selected)
+            ink = dark ? pal.ink : pal.accent;
+        if (!enabled)
+            fill = pal.bg;
+
+        fl_push_clip(x(), y(), w(), h());
+        fl_color(fill);
+        fl_rounded_rectf(x(), y(), w(), h(), 6);
+        if (!navigation) {
+            fl_color(!enabled ? pal.line
+                     : strong ? (save_action && !dark ? 0xA4730000 : fill)
+                     : hot    ? pal.accent
+                              : pal.frame);
+            fl_rounded_rect(x(), y(), w(), h(), 6);
+        } else if (selected) {
+            fl_color(pal.selected);
+            fl_rectf(x(), y() + 7, 4, h() - 14);
+        }
+        fl_color(ink);
+        const int inset = navigation ? 14 : 6;
+        int font = (strong || selected) ? FL_HELVETICA_BOLD : FL_HELVETICA;
+        fl_font(font, labelsize());
+        if (fl_width(label()) > w() - 2 * inset)
+            fl_font(font, labelsize() - 1);
+        fl_draw(label(), x() + inset, y(), w() - 2 * inset, h(),
+                (navigation ? FL_ALIGN_LEFT : FL_ALIGN_CENTER) | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+        if (enabled && Fl::focus() == this) {
+            fl_color(strong ? ink : high_contrast ? yellow : dark ? sky : lilac);
+            fl_rounded_rect(x() + 3, y() + 3, w() - 6, h() - 6, 4);
+            fl_rounded_rect(x() + 4, y() + 4, w() - 8, h() - 8, 3);
+        }
+        fl_pop_clip();
     }
 };
 
@@ -60,26 +154,144 @@ static Fl_Box *ui_label(int x, int y, int w, int h, const std::string &text, int
     auto *b = new Fl_Box(x, y, w, h);
     b->copy_label(text.c_str());
     b->labelsize(size);
+    if (size >= 19)
+        b->labelfont(FL_HELVETICA_BOLD);
     b->labelcolor(color ? color : pal.ink);
     b->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
     return b;
 }
 
 static void field_style(Fl_Input_ *i) {
-    i->box(FL_BORDER_BOX);
+    i->box(control_frame);
     i->color(pal.card);
     i->textcolor(pal.ink);
     i->textsize(14);
-    i->selection_color(pal.soft);
+    i->selection_color(FL_SELECTION_COLOR);
 }
 
+// O FLTK continua responsável pelo menu e pelo teclado. O controle fechado
+// segue o mesmo contorno dos outros campos, inclusive em alto contraste.
+struct Selector : Fl_Choice {
+    using Fl_Choice::Fl_Choice;
+
+    void draw() override {
+        draw_field_frame(x(), y(), w(), h(), active_r() ? pal.card : pal.bg);
+        const int width = std::max(1, w() - 36);
+        if (mvalue() && mvalue()->label()) {
+            fl_color(active_r() ? pal.ink : pal.muted);
+            fl_font(textfont(), textsize());
+            if (fl_width(mvalue()->label()) > width)
+                fl_font(textfont(), textsize() - 1);
+            fl_draw(mvalue()->label(), x() + 10, y(), width, h(),
+                    FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+        }
+        fl_color(pal.muted);
+        const int ax = x() + w() - 17, ay = y() + h() / 2;
+        fl_line_style(FL_SOLID | FL_CAP_ROUND, 2);
+        fl_line(ax - 4, ay - 2, ax, ay + 2, ax + 4, ay - 2);
+        fl_line_style(0);
+        if (active_r() && Fl::focus() == this) {
+            fl_color(high_contrast ? yellow : dark ? sky : lilac);
+            fl_rounded_rect(x() + 2, y() + 2, w() - 4, h() - 4, 5);
+            fl_rounded_rect(x() + 3, y() + 3, w() - 6, h() - 6, 4);
+        }
+    }
+};
+
 static void choice_style(Fl_Choice *i) {
-    i->box(FL_BORDER_BOX);
+    i->box(control_frame);
     i->color(pal.card);
     i->textcolor(pal.ink);
     i->textsize(14);
     i->labelcolor(pal.ink);
+    i->selection_color(FL_SELECTION_COLOR);
 }
+
+struct FrameControls {
+    template <class Field> static void field(Field *control) {
+        control->box(control_frame);
+        control->color(pal.card);
+        control->textcolor(pal.ink);
+        control->labelcolor(pal.muted);
+        control->selection_color(pal.soft);
+    }
+
+    static Fl_Choice *choice(int x, int y, int w) {
+        auto *control = new Selector(x, y, w, 32);
+        choice_style(control);
+        return control;
+    }
+
+    static Fl_Button *action(int x, int y, int w, const char *text, bool primary) {
+        return new Action(x, y, w, 34, text, {}, primary);
+    }
+};
+
+using WorkbenchFrameEditor = FrameEditor<FrameControls>;
+
+class Check : public Fl_Check_Button {
+public:
+    using Fl_Check_Button::Fl_Check_Button;
+
+    void draw() override {
+        const int left = x() + 3;
+        const int top = y() + (h() - 16) / 2;
+        const bool enabled = active_r();
+        fl_push_clip(x(), y(), w(), h());
+        fl_color(value() && enabled ? pal.selected : pal.card);
+        fl_rounded_rectf(left, top, 16, 16, 4);
+        fl_color(value() && enabled ? pal.selected : pal.frame);
+        fl_rounded_rect(left, top, 16, 16, 4);
+        if (value()) {
+            fl_color(!enabled ? pal.muted : dark ? black : FL_WHITE);
+            fl_line_style(FL_SOLID | FL_CAP_ROUND, 2);
+            fl_line(left + 3, top + 8, left + 7, top + 12, left + 13, top + 4);
+            fl_line_style(0);
+        }
+        if (label() && w() > 26) {
+            fl_color(enabled ? pal.ink : pal.muted);
+            fl_font(labelfont(), labelsize());
+            fl_draw(label(), x() + 24, y(), w() - 24, h(),
+                    FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_CLIP);
+        }
+        if (enabled && Fl::focus() == this) {
+            fl_color(high_contrast ? yellow : dark ? sky : lilac);
+            fl_rounded_rect(left - 3, top - 3, 22, 22, 5);
+        }
+        fl_pop_clip();
+    }
+};
+
+class SectionTabs : public Fl_Tabs {
+public:
+    SectionTabs(int x, int y, int w, int h) : Fl_Tabs(x, y, w, h) {
+        box(FL_FLAT_BOX);
+    }
+
+protected:
+    void draw_tab(int left, int right, int, int height, Fl_Widget *page, int, int) override {
+        const int width = right - left;
+        if (height <= 0 || width <= 0)
+            return;
+        left += tab_offset;
+        const bool current = page->visible();
+        fl_push_clip(left, y(), width, height);
+        fl_color(current || page == push() ? pal.soft : pal.bg);
+        fl_rectf(left, y(), width, height);
+        fl_color(current ? pal.selected : pal.line);
+        const int line = current ? 3 : 1;
+        fl_rectf(left, y() + height - line, width, line);
+        fl_color(current ? pal.accent : pal.ink);
+        fl_font(page->labelfont(), page->labelsize());
+        fl_draw(page->label(), left, y(), width, height - 2,
+                FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+        if (current && Fl::focus() == this) {
+            fl_color(high_contrast ? yellow : dark ? sky : lilac);
+            fl_rounded_rect(left + 1, y() + 1, width - 2, height - 2, 4);
+        }
+        fl_pop_clip();
+    }
+};
 
 static std::vector<std::string> wrap(const std::string &s, int width, int size = 14) {
     std::vector<std::string> lines;
@@ -201,6 +413,10 @@ struct Grid : Fl_Table_Row {
         bool head = ctx == CONTEXT_COL_HEADER;
         fl_color(head ? pal.bg : (row_selected(r) ? pal.soft : pal.card));
         fl_rectf(x, y, w, h);
+        if (!head && c == 0 && row_selected(r)) {
+            fl_color(pal.accent);
+            fl_rectf(x, y + 3, 4, h - 6);
+        }
         fl_color(pal.line);
         fl_line(x, y + h - 1, x + w, y + h - 1);
         fl_color(head ? pal.muted : pal.ink);
@@ -228,7 +444,7 @@ struct TextPanel : Fl_Text_Display {
     TextPanel(int x, int y, int w, int h, const std::string &s = "") : Fl_Text_Display(x, y, w, h) {
         Fl_Text_Display::buffer(&buffer);
         buffer.text(s.c_str());
-        box(FL_BORDER_BOX);
+        box(text_frame);
         color(pal.card);
         textcolor(pal.ink);
         textfont(FL_HELVETICA);
@@ -250,7 +466,7 @@ static void message(const std::string &title, const std::string &text) {
     win.color(pal.bg);
     ui_label(24, 22, 652, 42, title, 23);
     auto *display = new TextPanel(24, 76, 652, 298, text);
-    new Action(536, 394, 140, 36, "Fechar", [&] {
+    auto *close = new Action(536, 394, 140, 36, tr("Fechar", "Close", "Cerrar"), [&] {
         win.hide();
     });
     win.end();
@@ -258,31 +474,36 @@ static void message(const std::string &title, const std::string &text) {
     win.size_range(580, 350);
     win.set_modal();
     win.show();
+    close->take_focus();
     while (win.shown())
         Fl::wait();
 }
 
-static bool question(const std::string &title, const std::string &text) {
+static bool question(const std::string &title, const std::string &text,
+                     const char *cancel = nullptr, const char *accept = nullptr) {
     bool yes = false;
     Fl_Double_Window win(640, 340, title.c_str());
     win.color(pal.bg);
     ui_label(24, 22, 592, 44, title, 22);
     auto *body = new TextPanel(24, 78, 592, 194, text);
-    new Action(330, 288, 130, 34, "Cancelar", [&] {
-        win.hide();
-    });
-    new Action(
-        476, 288, 140, 34, "Continuar",
+    auto *back =
+        new Action(178, 288, 220, 36, cancel ? cancel : tr("Cancelar", "Cancel", "Cancelar"), [&] {
+            win.hide();
+        });
+    auto *confirm = new Action(
+        410, 288, 206, 36, accept ? accept : tr("Continuar", "Continue", "Continuar"),
         [&] {
             yes = true;
             win.hide();
         },
-        true);
+        accept == nullptr);
+    confirm->destructive = accept != nullptr;
     win.end();
     win.resizable(body);
     win.size_range(600, 320);
     win.set_modal();
     win.show();
+    back->take_focus();
     while (win.shown())
         Fl::wait();
     return yes;

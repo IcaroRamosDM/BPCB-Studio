@@ -132,6 +132,9 @@ int bs_identifier(const char *s) {
 }
 
 int bs_form(const char *kind, json_object *raw, json_object **out, bc_error *e) {
+    if (!strcmp(kind, "step") && !strcmp(bc_str(raw, "type"), "communication") &&
+        bs_comparison_fields(raw, e) < 0)
+        return -1;
     json_object *fields = bs_catalog(kind), *o = json_object_new_object();
     int rc = -1;
     for (size_t i = 0; i < json_object_array_length(fields); i++) {
@@ -233,7 +236,7 @@ int bs_form(const char *kind, json_object *raw, json_object **out, bc_error *e) 
                                        ? json_object_new_int64((int64_t)x)
                                        : json_object_new_double(x));
         } else {
-            if (strlen(s) > 32000) {
+            if (strlen(s) > BS_TEXT_MAX_BYTES) {
                 bc_fail(e, "%s: o limite é de 32.000 bytes.", title);
                 goto done;
             }

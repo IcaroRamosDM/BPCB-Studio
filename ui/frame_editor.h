@@ -17,20 +17,24 @@
 #include <cstring>
 #include <functional>
 #include <string>
-#include <vector>
+#include <deque>
+#include <utility>
 
 /* Independent editor: owns its draft; Cancel never mutates its caller. */
-struct WorkbenchFrameEditor : Fl_Double_Window {
+template <class Controls> struct FrameEditor : Fl_Double_Window {
     json_object *draft = nullptr, *result = nullptr;
     Fl_Input *name, *length, *prefix, *offset, *start, *count, *preview_bytes;
     Fl_Choice *checksum, *endian;
     Fl_Hold_Browser *rows;
     Fl_Text_Buffer buffer;
     Fl_Text_Display *preview;
-    std::vector<Fl_Widget *> widgets;
+
+    // Os endereços dos callbacks permanecem estáveis ao acrescentar botões.
+    std::deque<std::function<void()>> callbacks;
 
     static Fl_Input *input(int x, int y, int w, const char *label, const char *value) {
         auto *r = new Fl_Input(x, y, w, 32);
+        Controls::field(r);
         r->copy_label(label);
         r->align(FL_ALIGN_TOP_LEFT);
         r->value(value);
@@ -39,7 +43,7 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
     }
 
     static Fl_Choice *choice(int x, int y, int w, const char *label, const char *values) {
-        auto *r = new Fl_Choice(x, y, w, 32);
+        auto *r = Controls::choice(x, y, w);
         r->copy_label(label);
         r->align(FL_ALIGN_TOP_LEFT);
         r->add(values);
@@ -47,14 +51,15 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
         return r;
     }
 
-    template <class Fn> void button(int x, int y, int w, const char *l, Fn fn) {
-        auto *b = new Fl_Button(x, y, w, 34, l);
-        auto *cb = new std::function<void()>(fn);
-        b->user_data(cb);
-        b->callback([](Fl_Widget *w, void *) {
-            (*static_cast<std::function<void()> *>(w->user_data()))();
-        });
-        widgets.push_back(b);
+    void button(int x, int y, int w, const char *title, std::function<void()> fn,
+                bool primary = false) {
+        auto *b = Controls::action(x, y, w, title, primary);
+        callbacks.push_back(std::move(fn));
+        b->callback(
+            [](Fl_Widget *, void *context) {
+                (*static_cast<std::function<void()> *>(context))();
+            },
+            &callbacks.back());
     }
 
     void error(const char *s) {
@@ -70,7 +75,7 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
         return end != s && !*end && !errno && std::isfinite(v);
     }
 
-    WorkbenchFrameEditor(json_object *initial)
+    FrameEditor(json_object *initial)
         : Fl_Double_Window(900, 820, "Formato de quadro UART"),
           draft(initial && bc_frame_validate(initial, nullptr) == 0 ? bc_clone(initial)
                                                                     : bc_frame_example()) {
@@ -86,6 +91,7 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
         prefix = input(28, 105, 800, "Prefixo (hexadecimal; opcional)", bc_str(draft, "prefix"));
         rows = new Fl_Hold_Browser(28, 160, 800, 180);
         rows->textsize(14);
+        Controls::field(rows);
         rows->tooltip("Identificador · posição em bytes · tipo · unidade");
         button(28, 352, 150, "Adicionar campo", [this] {
             edit_field(false);
@@ -127,6 +133,7 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
         });
         preview = new Fl_Text_Display(28, 670, 800, 400);
         preview->buffer(&buffer);
+        Controls::field(preview);
         preview->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
         preview->textsize(14);
         error("Posições começam em zero. Campos, prefixo e checksum não podem se sobrepor. A "
@@ -136,14 +143,17 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
         button(560, 776, 140, "Cancelar", [this] {
             hide();
         });
-        button(714, 776, 160, "Aplicar formato", [this] {
-            auto *r = collect();
-            if (!r)
-                return;
-            json_object_put(result);
-            result = r;
-            hide();
-        });
+        button(
+            714, 776, 160, "Aplicar formato",
+            [this] {
+                auto *r = collect();
+                if (!r)
+                    return;
+                json_object_put(result);
+                result = r;
+                hide();
+            },
+            true);
         end();
         resizable(scroll);
         set_modal();
@@ -157,10 +167,8 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
             size(w(), std::max(700, std::min(820, sh - 40)));
     }
 
-    ~WorkbenchFrameEditor() {
+    ~FrameEditor() {
         preview->buffer(nullptr);
-        for (auto *w : widgets)
-            delete static_cast<std::function<void()> *>(w->user_data());
         json_object_put(draft);
         json_object_put(result);
     }
@@ -255,9 +263,10 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
             if (!strcmp(types[i], bc_str(f, "type")))
                 t->value(i);
         order->value(!strcmp(bc_str(f, "endian"), "big"));
-        Fl_Button cancel(280, 600, 130, 34, "Cancelar"), apply(426, 600, 142, 34, "Aplicar");
+        auto *cancel = Controls::action(280, 600, 130, "Cancelar", false);
+        auto *apply = Controls::action(426, 600, 142, "Aplicar", true);
         bool accepted = false;
-        cancel.callback(
+        cancel->callback(
             [](Fl_Widget *, void *p) {
                 static_cast<Fl_Window *>(p)->hide();
             },
@@ -292,7 +301,7 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
             accepted = true;
             dialog.hide();
         };
-        apply.callback(
+        apply->callback(
             [](Fl_Widget *, void *p) {
                 (*static_cast<std::function<void()> *>(p))();
             },
@@ -372,7 +381,7 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
             json_object_put(r);
             return;
         }
-        auto *edited = WorkbenchFrameEditor::edit(r);
+        auto *edited = FrameEditor::edit(r);
         json_object_put(r);
         if (edited) {
             json_object_put(result);
@@ -399,7 +408,7 @@ struct WorkbenchFrameEditor : Fl_Double_Window {
     }
 
     static json_object *edit(json_object *initial) {
-        WorkbenchFrameEditor d(initial);
+        FrameEditor d(initial);
         d.show();
         while (d.shown())
             Fl::wait();

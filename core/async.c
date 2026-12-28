@@ -15,6 +15,7 @@ struct bs_task {
     char *op, *path, *extra, *worker;
     json_object *project, *result;
     bc_error error;
+    bs_save_status save_status;
 };
 
 static json_object *success(void) {
@@ -40,9 +41,11 @@ static void *work(void *ptr) {
         t->result = bs_restore(t->extra, t->path, bc_str(t->project, "restore_digest"), &t->error);
     else if (!strcmp(t->op, "manual"))
         rc = bs_manual(t->project, t->extra, &t->error);
-    else if (!strcmp(t->op, "save"))
-        rc = bs_save(t->path, t->project, &t->error);
-    else if (!strcmp(t->op, "export"))
+    else if (!strcmp(t->op, "save") || !strcmp(t->op, "save-copy")) {
+        const char *source = !strcmp(t->op, "save-copy") ? t->extra : NULL;
+        t->save_status = bs_save_project(t->path, t->project, source, &t->error);
+        rc = t->save_status;
+    } else if (!strcmp(t->op, "export"))
         rc = bs_export(t->project, t->path, t->worker, t->extra, 0, &t->error);
     else if (!strcmp(t->op, "import"))
         t->result = bs_import(t->extra, t->path, &t->error);
@@ -128,6 +131,10 @@ int bs_task_fd(bs_task *t) {
 
 int bs_task_done(bs_task *t) {
     return t ? atomic_load(&t->done) : 1;
+}
+
+bs_save_status bs_task_save_status(bs_task *t) {
+    return t && bs_task_done(t) ? t->save_status : BS_SAVE_CONTENT;
 }
 
 json_object *bs_task_result(bs_task *t, bc_error *e) {

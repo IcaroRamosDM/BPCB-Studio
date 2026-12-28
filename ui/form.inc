@@ -44,7 +44,10 @@ struct Form : Fl_Double_Window {
         ui_label(24, 20, 832, 36, title, 24);
         ui_label(
             24, 60, 832, 38,
-            "Preencha os dados abaixo. As explicações acompanham cada campo; salve para aplicar.",
+            tr("Use Aplicar para alterar o rascunho. Depois salve o projeto pela janela principal.",
+               "Choose Apply to update the draft. Then save the project in the main window.",
+               "Usa Aplicar para actualizar el borrador. Después guarda el proyecto en la ventana "
+               "principal."),
             13, pal.muted);
         scroll = new Fl_Scroll(20, 108, 840, 548);
         scroll->type(Fl_Scroll::VERTICAL);
@@ -59,8 +62,10 @@ struct Form : Fl_Double_Window {
             f.definition = def;
             f.key = bc_str(def, "key");
             f.type = bc_str(def, "type");
-            f.caption = ui_label(0, 0, 740, 22, bc_str(def, "label"), 14);
-            f.help = ui_label(0, 0, 740, 44, bc_str(def, "help"), 12, pal.muted);
+            const char *caption = field_text(kind, def, "label");
+            const char *help = field_text(kind, def, "help");
+            f.caption = ui_label(0, 0, 740, 22, caption, 14);
+            f.help = ui_label(0, 0, 740, 44, help, 12, pal.muted);
             if (f.type == "expression" || f.key == "reference") {
                 std::string hint = bc_str(def, "help");
                 hint += "\nNomes disponíveis: ";
@@ -92,7 +97,14 @@ struct Form : Fl_Double_Window {
                 f.help->copy_label(hint.c_str());
             }
             std::string value;
-            json_object *v = bc_get(initial, f.key.c_str());
+            json_object *v = nullptr;
+            bool provided = json_object_object_get_ex(initial, f.key.c_str(), &v);
+            // As etapas antigas podem omitir campos opcionais do laboratório.
+            // Use o mesmo padrão de bs_form, inclusive nos controles ocultos.
+            if (!provided && kind == "step" && bc_get(def, "optional"))
+                v = bc_get(def, "default");
+            if (provided && !v && (f.key == "comm_mask" || f.key == "comm_expect"))
+                value = "null";
             if (v) {
                 if (json_object_is_type(v, json_type_string))
                     value = json_object_get_string(v);
@@ -127,39 +139,48 @@ struct Form : Fl_Double_Window {
                     f.rows_view->color(pal.card);
                     f.rows_view->textcolor(pal.ink);
                     f.rows_view->textsize(14);
-                    f.controls.push_back(new Action(0, 0, 130, 34, "Adicionar", [this, index] {
-                        edit_channels(index, 0);
-                    }));
-                    f.controls.push_back(new Action(0, 0, 130, 34, "Editar", [this, index] {
-                        edit_channels(index, 1);
-                    }));
-                    f.controls.push_back(new Action(0, 0, 130, 34, "Remover", [this, index] {
-                        edit_channels(index, 2);
-                    }));
+                    f.controls.push_back(
+                        new Action(0, 0, 130, 34, tr("Adicionar", "Add", "Añadir"), [this, index] {
+                            edit_channels(index, 0);
+                        }));
+                    f.controls.push_back(
+                        new Action(0, 0, 130, 34, tr("Editar", "Edit", "Editar"), [this, index] {
+                            edit_channels(index, 1);
+                        }));
+                    f.controls.push_back(new Action(
+                        0, 0, 130, 34, tr("Remover", "Remove", "Eliminar"), [this, index] {
+                            edit_channels(index, 2);
+                        }));
                 } else if (f.type == "frame") {
                     f.summary = ui_label(0, 0, 740, 30, "Formato binário", 13, pal.muted);
                     f.controls.push_back(
-                        new Action(0, 0, 280, 34, "Editar formato e testar prévia…", [this, index] {
-                            auto *r = WorkbenchFrameEditor::edit(fields[index].rows);
-                            if (r) {
-                                json_object_put(fields[index].rows);
-                                fields[index].rows = r;
-                                arrange();
-                            }
-                        }));
+                        new Action(0, 0, 280, 34,
+                                   tr("Editar formato e testar prévia…", "Edit format and preview…",
+                                      "Editar formato y vista previa…"),
+                                   [this, index] {
+                                       auto *r = WorkbenchFrameEditor::edit(fields[index].rows);
+                                       if (r) {
+                                           json_object_put(fields[index].rows);
+                                           fields[index].rows = r;
+                                           arrange();
+                                       }
+                                   }));
                 } else {
                     f.summary =
                         ui_label(0, 0, 740, 30, "Sem captura — simulação usa o exemplo declarado.",
                                  13, pal.muted);
                     f.controls.push_back(
-                        new Action(0, 0, 190, 34, "Importar captura…", [this, index] {
-                            load_capture(index);
+                        new Action(0, 0, 190, 34,
+                                   tr("Importar captura…", "Import capture…", "Importar captura…"),
+                                   [this, index] {
+                                       load_capture(index);
+                                   }));
+                    f.controls.push_back(new Action(
+                        0, 0, 130, 34, tr("Remover", "Remove", "Eliminar"), [this, index] {
+                            json_object_put(fields[index].rows);
+                            fields[index].rows = nullptr;
+                            arrange();
                         }));
-                    f.controls.push_back(new Action(0, 0, 130, 34, "Remover", [this, index] {
-                        json_object_put(fields[index].rows);
-                        fields[index].rows = nullptr;
-                        arrange();
-                    }));
                 }
                 f.aux->end();
             } else if (f.type == "pinmask") {
@@ -167,7 +188,7 @@ struct Form : Fl_Double_Window {
                 f.mask->resizable(nullptr);
                 unsigned mask = (unsigned)bc_num(initial, f.key.c_str());
                 for (unsigned bit = 0; bit < 8; bit++) {
-                    auto *b = new Fl_Check_Button(0, 0, 140, 30);
+                    auto *b = new Check(0, 0, 140, 30);
                     std::string label = "P" + std::to_string(bit);
                     b->copy_label(label.c_str());
                     b->labelcolor(pal.ink);
@@ -177,14 +198,14 @@ struct Form : Fl_Double_Window {
                 f.mask->end();
             } else if (f.type == "choice" || f.type == "boolean" || f.type == "device" ||
                        f.type == "signal" || f.type == "target" || f.type == "channel") {
-                f.choice = new Fl_Choice(0, 0, 740, 36);
+                f.choice = new Selector(0, 0, 740, 36);
                 choice_style(f.choice);
                 if (f.type == "pinmask") {
                     f.mask = new Fl_Group(0, 0, 740, 70);
                     f.mask->resizable(nullptr);
                     unsigned mask = (unsigned)bc_num(initial, f.key.c_str());
                     for (unsigned bit = 0; bit < 8; bit++) {
-                        auto *b = new Fl_Check_Button(0, 0, 140, 30);
+                        auto *b = new Check(0, 0, 140, 30);
                         std::string label = "P" + std::to_string(bit);
                         b->copy_label(label.c_str());
                         b->labelcolor(pal.ink);
@@ -196,7 +217,10 @@ struct Form : Fl_Double_Window {
                     json_object *options = bc_get(def, "options");
                     for (size_t j = 0; j < json_object_array_length(options); j++) {
                         json_object *o = json_object_array_get_idx(options, j);
-                        form_menu_add(f.choice, bc_str(o, "label"));
+                        const char *text = bc_str(o, "label");
+                        if (f.key == "comm_decode" && !strcmp(bc_str(o, "id"), "count"))
+                            text = tr(text, "Bytes received", "Cantidad recibida");
+                        form_menu_add(f.choice, text);
                         f.values.emplace_back(bc_str(o, "id"));
                     }
                 } else if (f.type == "boolean") {
@@ -256,7 +280,9 @@ struct Form : Fl_Double_Window {
                 f.editor = new Fl_Text_Editor(0, 0, 740, 100);
                 f.editor->buffer(f.buffer);
                 f.editor->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
-                f.editor->box(FL_BORDER_BOX);
+                f.editor->box(text_frame);
+                f.editor->tab_nav(1);
+                f.editor->cursor_color(pal.accent);
                 f.editor->color(pal.card);
                 f.editor->textcolor(pal.ink);
                 f.editor->textfont(FL_HELVETICA);
@@ -277,11 +303,11 @@ struct Form : Fl_Double_Window {
         content->end();
         scroll->end();
         error = ui_label(24, 670, 832, 30, "", 13, pal.error);
-        cancel = new Action(562, 710, 136, 36, "Cancelar", [this] {
+        cancel = new Action(562, 710, 136, 36, tr("Cancelar", "Cancel", "Cancelar"), [this] {
             hide();
         });
         apply = new Action(
-            714, 710, 142, 36, "Salvar",
+            714, 710, 142, 36, tr("Aplicar", "Apply", "Aplicar"),
             [this] {
                 accept();
             },
@@ -633,10 +659,25 @@ struct Form : Fl_Double_Window {
         hide();
     }
 
+    void focus_input(const std::string &key) {
+        for (const auto &field : fields) {
+            if (field.key != key || !field.input || !field.input->visible())
+                continue;
+            // Mantenha a resposta esperada visível acima da máscara.
+            int offset = field.caption->y() - scroll->y() - 128;
+            scroll->scroll_to(0, std::clamp(offset, 0, std::max(0, content->h() - scroll->h())));
+            field.input->take_focus();
+            field.input->insert_position(field.input->size(), 0);
+            break;
+        }
+    }
+
     static json_object *edit(const std::string &kind, json_object *p, json_object *values,
-                             const std::string &title) {
+                             const std::string &title, const std::string &focus_field = "") {
         Form f(kind, p, values, title);
         f.show();
+        if (!focus_field.empty())
+            f.focus_input(focus_field);
         while (f.shown())
             Fl::wait();
         return f.result ? json_object_get(f.result) : nullptr;

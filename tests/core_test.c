@@ -459,6 +459,7 @@ static void test_save_boundary(void) {
     json_object_object_add(last, "message", json_object_new_string_len(message, (int)length + 1));
     CHECK(strlen(json_object_to_json_string_ext(project, JSON_C_TO_STRING_PRETTY)) == limit + 1);
     CHECK(bs_save(path, project, &error) < 0);
+    CHECK(bs_save_project(path, project, path, &error) == BS_SAVE_SIZE);
     json_object *restored = bs_load(path, &error);
     CHECK(restored != NULL && json_object_equal(restored, previous));
     json_object_put(restored);
@@ -524,6 +525,7 @@ static void test_package(const char *worker) {
 }
 
 #include "evolution.inc"
+#include "project_copy.inc"
 
 int main(int argc, char **argv) {
     bs_platform_init();
@@ -534,6 +536,7 @@ int main(int argc, char **argv) {
     test_evolution();
     test_continuity();
     test_save_boundary();
+    test_project_copy();
     test_package(argv[1]);
     printf("PASS: %u verificações do núcleo, executor e pacote.\n", checks);
     return 0;

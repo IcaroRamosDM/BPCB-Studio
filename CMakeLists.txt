@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(bpcb_studio VERSION 0.6.4 LANGUAGES C CXX)
+project(bpcb_studio VERSION 0.6.5 LANGUAGES C CXX)
 include(cmake/EmbedCatalogs.cmake)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -72,6 +72,8 @@ add_library(
     core/engine.c
     core/io.c
     core/storage.c
+    core/comparison.c
+    core/project_copy.c
     core/async.c
     vendor/drivers/ads7924_c.c
 )

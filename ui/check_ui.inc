@@ -65,6 +65,8 @@ static void capture(Fl_Window *w, const std::string &path) {
     cairo_surface_destroy(sf);
 }
 
+#include "check_notes.inc"
+
 static void check_edits(Studio &app) {
     const std::string before = json_object_to_json_string(app.current_rows());
     app.row = 0;
@@ -131,6 +133,7 @@ static int ui_check(Studio &app, const char *output) {
         app.show();
         tick();
         capture(&app, std::string(output) + "/welcome.png");
+        check_notes(app, output);
         json_object *p = bs_example();
         auto *components = bc_get(p, "components");
         for (int i = 2; i <= 15; i++) {
@@ -326,6 +329,9 @@ static int ui_check(Studio &app, const char *output) {
             auto *values = bs_defaults("step");
             json_object_object_add(values, "type", json_object_new_string("communication"));
             json_object_object_add(values, "comm_bus", json_object_new_string(bus));
+            json_object_object_del(values, "lab_address");
+            json_object_object_del(values, "lab_timeout_ms");
+            json_object_object_add(values, "comm_mask", json_object_new_string("00 00"));
             Form communication("step", app.project, values,
                                std::string("Bloco de comunicação · ") + bus);
             json_object_put(values);
@@ -350,6 +356,18 @@ static int ui_check(Studio &app, const char *output) {
             communication.scroll->scroll_to(0, 400);
             tick();
             capture(&communication, std::string(output) + "/communication-" + bus + ".png");
+            communication.focus_input("comm_mask");
+            tick();
+            auto *focused = dynamic_cast<Fl_Input *>(Fl::focus());
+            require(focused && !strcmp(focused->value(), "00 00") &&
+                        abs(focused->insert_position() - focused->mark()) == 5,
+                    "focus the entire comparison mask");
+            focused->value("FF FE");
+            communication.accept();
+            require(communication.result &&
+                        !strcmp(bc_str(communication.result, "comm_mask"), "FF FE") &&
+                        bc_num(communication.result, "lab_address") == 0x76,
+                    "apply correction without requiring hidden fields of legacy steps");
             communication.hide();
         }
         {

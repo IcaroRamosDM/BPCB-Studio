@@ -8,7 +8,8 @@
 extern "C" {
 #endif
 #define BS_SCHEMA 3
-#define BS_VERSION "0.6.4"
+#define BS_TEXT_MAX_BYTES 32000
+#define BS_VERSION "0.6.5"
 #ifdef _WIN32
 #define BS_WORKER_NAME "bpcb_sequence.exe"
 #define BS_PLATFORM_LABEL "Windows x64"
@@ -38,6 +39,30 @@ json_object *bs_communication_result_prepared(json_object *, json_object *, json
                                               json_object *, bc_error *);
 json_object *bs_lab_result_prepared(json_object *, json_object *, json_object *, int, json_object *,
                                     bc_error *);
+
+#define BS_EMPTY_COMPARISON                                                                        \
+    "Comparação inconclusiva. A máscara não seleciona nenhum bit da leitura. Selecione ao menos "  \
+    "um bit. Para apenas receber dados, apague a resposta esperada e a máscara."
+#define BS_INVALID_MASK                                                                            \
+    "Comparação inconclusiva. Use uma máscara hexadecimal com um byte por byte esperado. Deixe o " \
+    "campo vazio para comparar todos os bits."
+#define BS_INVALID_EXPECTATION                                                                     \
+    "Comparação inconclusiva. Informe a resposta esperada em hexadecimal com a mesma quantidade "  \
+    "de bytes da leitura."
+#define BS_MASK_WITHOUT_EXPECTATION                                                                \
+    "Comparação inconclusiva. Informe a resposta esperada ou apague a máscara para apenas "        \
+    "receber dados."
+
+typedef struct {
+    size_t length;
+    uint8_t expected[BC_COMM_MAX];
+    uint8_t mask[BC_COMM_MAX];
+} bs_comparison;
+
+int bs_comparison_fields(json_object *step, bc_error *error);
+int bs_comparison_read(json_object *operation, bs_comparison *comparison, bc_error *error);
+json_object *bs_replay_operation(json_object *capture, json_object *operation, json_object *fault,
+                                 bc_error *error);
 void bs_communication_catalog(const char *kind, json_object *fields);
 json_object *bs_communication(json_object *test, bc_error *e);
 json_object *bs_communication_operation(json_object *test, json_object *step, bc_error *e);
@@ -73,7 +98,20 @@ json_object *bs_validate(json_object *project);
 int bs_check(json_object *project, bc_error *e);
 json_object *bs_manifest(json_object *project, int simulate, bc_error *e);
 char *bs_render(const char *text, json_object *vars, bc_error *e);
+
+/* A interface oferece outro destino apenas para projetos que podem ser gravados. */
+typedef enum {
+    BS_SAVE_OK = 0,
+    BS_SAVE_CONTENT = -1,
+    BS_SAVE_DESTINATION = -2,
+    BS_SAVE_NOTES = -3,
+    BS_SAVE_DOCUMENTS = -4,
+    BS_SAVE_SIZE = -5
+} bs_save_status;
+
 int bs_save(const char *path, json_object *project, bc_error *e);
+bs_save_status bs_save_project(const char *path, json_object *project, const char *copy_from,
+                               bc_error *e);
 json_object *bs_load(const char *path, bc_error *e);
 int bs_copy(const char *source, const char *target, bc_error *e);
 int bs_document(json_object *project, const char *project_path, const char *source,
@@ -90,6 +128,7 @@ bs_task *bs_task_start(const char *op, json_object *project, const char *path, c
                        const char *worker);
 int bs_task_fd(bs_task *task);
 int bs_task_done(bs_task *task);
+bs_save_status bs_task_save_status(bs_task *task);
 json_object *bs_task_result(bs_task *task, bc_error *e);
 void bs_task_free(bs_task *task);
 

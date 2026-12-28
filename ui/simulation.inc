@@ -117,7 +117,7 @@ struct Simulation : Fl_Double_Window {
                  14, pal.muted);
         state = ui_label(24, 126, 980, 42, "Preparando o executor…", 15);
         if (debugging) {
-            debug_tabs = new Fl_Tabs(24, 174, 992, 510);
+            debug_tabs = new SectionTabs(24, 174, 992, 510);
             debug_results_page = new Fl_Group(24, 204, 992, 480, "Resultados e log");
         }
         results = new Grid(24, debugging ? 214 : 180, 992, debugging ? 176 : 210);
@@ -190,7 +190,7 @@ struct Simulation : Fl_Double_Window {
         chart_window = new Fl_Double_Window(1000, 650, "BPCB Studio · Gráficos da simulação");
         chart_window->color(pal.bg);
         chart_window->begin();
-        chart_signal = new Fl_Choice(24, 20, 420, 36);
+        chart_signal = new Selector(24, 20, 420, 36);
         choice_style(chart_signal);
         chart_signal->callback(
             [](Fl_Widget *, void *p) {
@@ -342,7 +342,7 @@ struct Simulation : Fl_Double_Window {
                     ((Simulation *)v)->answer();
                 },
                 this);
-            reading_unit = new Fl_Choice(570, 410, 136, 38);
+            reading_unit = new Selector(570, 410, 136, 38);
             choice_style(reading_unit);
             std::string base = bc_str(e, "unit");
             if (base == "V") {

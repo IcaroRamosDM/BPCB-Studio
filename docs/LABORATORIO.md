@@ -1,4 +1,4 @@
-# Laboratório · BPCB Studio 0.6.4
+# Laboratório · BPCB Studio 0.6.5
 
 Para começar, siga o [exemplo sem placa](../HOW_TO_USE.md). Consulte o
 [guia atual](WORKBENCH.md) para os mapas e quadros UART disponíveis desde 0.6.0.

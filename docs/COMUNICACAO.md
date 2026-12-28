@@ -1,4 +1,4 @@
-# Comunicação · BPCB Studio 0.6.4
+# Comunicação · BPCB Studio 0.6.5
 
 Este guia cobre os recursos introduzidos na versão 0.4.0.
 Para experimentar sem equipamento, siga o [exemplo de simulação](../HOW_TO_USE.md).

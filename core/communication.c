@@ -108,8 +108,9 @@ void bs_communication_catalog(const char *kind, json_object *fields) {
             fields, json_tokener_parse(
                         "{\"key\":\"comm_mask\",\"label\":\"Máscara da comparação (hex "
                         "opcional)\",\"type\":\"text\",\"default\":\"\",\"help\":\"FF compara "
-                        "todos os bits; 00 ignora o byte correspondente. Exige resposta "
-                        "esperada.\",\"optional\":true,\"when\":\"communication\"}"));
+                        "todos os bits do byte. 00 ignora esse byte. Escolha ao menos um bit ou "
+                        "limpe a máscara e a resposta esperada para apenas receber "
+                        "dados.\",\"optional\":true,\"when\":\"communication\"}"));
         json_object_array_add(
             fields,
             json_tokener_parse("{\"key\":\"comm_register\",\"label\":\"Registrador "
@@ -263,6 +264,8 @@ json_object *bs_communication_operation(json_object *t, json_object *s, bc_error
     if (!strcmp(bc_str(t, "comm_mode"), "multi") ||
         (*bc_str(s, "lab_mode") && strcmp(bc_str(s, "lab_mode"), "raw")))
         return bs_lab_operation(t, s, e);
+    if (bs_comparison_fields(s, e) < 0)
+        return NULL;
     const char *keys[] = {"comm_read", "comm_address", "comm_bits", "comm_idle", "comm_ir_bits"};
     const int low[] = {0, 8, 0, 0, 0}, high[] = {4096, 119, 32768, 4096, 32768};
     for (unsigned i = 0; i < 5; i++) {
@@ -324,10 +327,14 @@ json_object *bs_communication_operation(json_object *t, json_object *s, bc_error
     if (*bc_str(s, "comm_mask"))
         json_object_object_add(o, "mask", json_object_new_string(bc_str(s, "comm_mask")));
     json_object_object_add(o, "label", json_object_new_string(bc_str(s, "title")));
-    int rc = bc_comm_operation_validate(bus, o, e);
+    bs_comparison comparison;
+    int rc = bs_comparison_read(o, &comparison, e);
+    if (!rc)
+        rc = bc_comm_operation_validate(bus, o, e);
     uint8_t bytes[BC_COMM_MAX];
     size_t n = 0;
-    bc_comm_hex(bc_str(o, "write"), bytes, sizeof bytes, &n, e);
+    if (!rc)
+        rc = bc_comm_hex(bc_str(o, "write"), bytes, sizeof bytes, &n, e);
     size_t received = !strcmp(bus, "spi") ? n : read;
     if (!rc &&
         (n > (size_t)bc_num(d, "max_transfer") || received > (size_t)bc_num(d, "max_transfer") ||
@@ -349,9 +356,12 @@ json_object *bs_communication_result_prepared(json_object *t, json_object *s, js
     json_object *op = prepared ? bc_clone(prepared) : bs_communication_operation(t, s, e);
     if (!op)
         return NULL;
-    uint8_t rx[BC_COMM_MAX], tx[BC_COMM_MAX], expected[BC_COMM_MAX], mask[BC_COMM_MAX];
-    size_t n = 0, nt = 0, ne = 0;
-    bc_comm_hex(bc_str(op, "write"), tx, sizeof tx, &nt, e);
+    uint8_t rx[BC_COMM_MAX], tx[BC_COMM_MAX];
+    bs_comparison comparison;
+    size_t n = 0, nt = 0;
+    if (bs_comparison_read(op, &comparison, e) < 0 ||
+        bc_comm_hex(bc_str(op, "write"), tx, sizeof tx, &nt, e) < 0)
+        goto bad;
     if (bc_comm_hex(simulate ? bc_str(s, "comm_simulated") : bc_str(result, "received"), rx,
                     sizeof rx, &n, e) < 0)
         goto bad;
@@ -360,17 +370,16 @@ json_object *bs_communication_result_prepared(json_object *t, json_object *s, js
         bc_fail(e, "Resposta da comunicação tem %zu bytes; esperado %zu.", n, required);
         goto bad;
     }
+    if (comparison.length && comparison.length != n) {
+        bc_fail(e, "%s", BS_INVALID_EXPECTATION);
+        goto bad;
+    }
     int matched = 1;
-    if (*bc_str(op, "expect")) {
-        bc_comm_hex(bc_str(op, "expect"), expected, sizeof expected, &ne, e);
-        memset(mask, 255, ne);
-        if (*bc_str(op, "mask"))
-            bc_comm_hex(bc_str(op, "mask"), mask, sizeof mask, &ne, e);
-        if (!strcmp(bc_str(t, "comm_bus"), "jtag") && (unsigned)bc_num(op, "bits") % 8 && n)
-            mask[n - 1] &= (uint8_t)((1u << ((unsigned)bc_num(op, "bits") % 8)) - 1);
-        for (size_t i = 0; i < n; i++)
-            if ((rx[i] & mask[i]) != (expected[i] & mask[i]))
-                matched = 0;
+    for (size_t i = 0; i < comparison.length; i++) {
+        if (((rx[i] ^ comparison.expected[i]) & comparison.mask[i]) != 0) {
+            matched = 0;
+            break;
+        }
     }
     const char *decode = bc_str(s, "comm_decode");
     double value = (double)n;

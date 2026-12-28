@@ -106,7 +106,144 @@ static json_object *project(const char *bus) {
     return p;
 }
 
+static int matched(json_object *result) {
+    return result && json_object_get_boolean(bc_get(result, "matched"));
+}
+
+static void check_masked_step(json_object *project, json_object *test, json_object *step,
+                              bs_host *host) {
+    bc_error e = {{0}};
+    fixture *state = host->context;
+    *state = (fixture){0};
+    CHECK(bs_check(project, &e) < 0 && strstr(e.text, "inconclusiva"));
+    CHECK(bs_manifest(project, 0, &e) == NULL && bs_manifest(project, 1, &e) == NULL);
+    CHECK(!bs_communication_operation(test, step, &e));
+    CHECK(!bs_communication_result(test, step, NULL, 1, &e));
+    for (int simulate = 0; simulate <= 1; ++simulate) {
+        host->simulation = simulate;
+        CHECK(bs_execute(project, "comm", NULL, NULL, host, &e) < 0);
+        CHECK(state->calls == 0 && state->results == 0 && state->confirm == 0);
+    }
+}
+
+static void test_byte_criteria(void) {
+    bc_error e = {{0}};
+    json_object *p = project("uart"), *t = json_object_array_get_idx(bc_get(p, "tests"), 0),
+                *s = json_object_array_get_idx(bc_get(t, "steps"), 0);
+    str(s, "comm_expect", "12 22");
+    str(s, "comm_simulated", "12 23");
+    const char *masks[] = {"FF FF", "FF FE", "fffe", "00 01", "FF 00", "", NULL};
+    const int accepted[] = {0, 1, 1, 0, 1, 0, 0};
+    for (unsigned i = 0; i < sizeof accepted / sizeof *accepted; i++) {
+        if (masks[i])
+            str(s, "comm_mask", masks[i]);
+        else
+            json_object_object_del(s, "comm_mask");
+        CHECK(bs_check(p, &e) == 0);
+        json_object *r = bs_communication_result(t, s, NULL, 1, &e);
+        CHECK(r && matched(r) == accepted[i]);
+        if (!masks[i] || !*masks[i])
+            CHECK(!json_object_object_get_ex(bc_get(r, "operation"), "mask", NULL));
+        json_object_put(r);
+    }
+
+    str(s, "comm_expect", "");
+    json_object *transport = bs_communication_result(t, s, NULL, 1, &e);
+    CHECK(matched(transport) && !bc_get(bc_get(transport, "operation"), "expect"));
+    json_object_put(transport);
+    str(s, "comm_mask", "FF FF");
+    CHECK(bs_check(p, &e) < 0 && strstr(e.text, "resposta esperada"));
+    str(s, "comm_expect", "12 22");
+    const char *invalid[] = {"00 00", "0000", "   ", "GG FF", "FF", "FF FF FF", "12 F"};
+    for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; i++) {
+        str(s, "comm_mask", invalid[i]);
+        CHECK(bs_check(p, &e) < 0 && strstr(e.text, "inconclusiva"));
+    }
+    json_object_object_add(s, "comm_mask", NULL);
+    CHECK(bs_check(p, &e) < 0 && !bs_communication_operation(t, s, &e));
+    CHECK(!bs_communication_result(t, s, NULL, 1, &e));
+    json_object_object_add(s, "comm_mask", json_object_new_string_len("FF FF\0!", 7));
+    CHECK(bs_check(p, &e) < 0 && !bs_communication_result(t, s, NULL, 1, &e));
+    num(s, "comm_mask", 9999);
+    CHECK(bs_check(p, &e) < 0 && !bs_communication_result(t, s, NULL, 1, &e));
+
+    /* Abrir um projeto antigo para correção continua possível. */
+    str(s, "comm_mask", "00 00");
+    char folder[4096], path[4096];
+    CHECK(bs_temp_dir(folder, "criteria", &e) == 0);
+    CHECK(bc_path(path, sizeof path, folder, "legacy.bpcb", &e) == 0);
+    CHECK(bs_save(path, p, &e) == 0);
+    json_object *loaded = bs_load(path, &e);
+    CHECK(loaded && bs_check(loaded, &e) < 0);
+    str(s, "comm_mask", "FF FE");
+    CHECK(bs_put(loaded, "step", "comm", 0, s, &e) == 0 && bs_check(loaded, &e) == 0);
+    json_object_put(loaded);
+    bs_remove_temp(folder);
+
+    /* O dado preparado também deve parar se a máscara for inválida. */
+    json_object *prepared = bs_communication_operation(t, s, &e);
+    CHECK(prepared);
+    json_object_object_add(prepared, "mask", NULL);
+    CHECK(!bs_communication_result_prepared(t, s, NULL, 1, prepared, &e));
+    str(prepared, "mask", "00 00");
+    CHECK(!bs_communication_result_prepared(t, s, NULL, 1, prepared, &e));
+    json_object_put(prepared);
+    json_object_put(p);
+}
+
+static void test_partial_scan(void) {
+    bc_error e = {{0}};
+    json_object *p = project("jtag"), *t = json_object_array_get_idx(bc_get(p, "tests"), 0),
+                *s = json_object_array_get_idx(bc_get(t, "steps"), 0);
+    str(s, "comm_expect", "12 E3");
+    str(s, "comm_simulated", "12 03");
+    str(s, "comm_mask", "00 E0");
+    CHECK(bs_check(p, &e) < 0 && strstr(e.text, "nenhum bit"));
+    str(s, "comm_mask", "00 F0");
+    CHECK(bs_check(p, &e) == 0);
+    json_object *r = bs_communication_result(t, s, NULL, 1, &e);
+    CHECK(matched(r));
+    json_object_put(r);
+    str(s, "comm_simulated", "12 13");
+    r = bs_communication_result(t, s, NULL, 1, &e);
+    CHECK(r && !matched(r));
+    json_object_put(r);
+
+    /* Na reprodução, os bits de preenchimento de uma leitura de 13 bits
+     * também não participam da comparação. A operação original é preservada. */
+    str(s, "comm_mask", "");
+    json_object *capture = json_tokener_parse(
+        "{\"schema\":1,\"bus\":\"jtag\",\"exchanges\":[{\"operation\":{\"write\":\"00 00\","
+        "\"read\":2,\"bits\":13,\"register\":\"dr\",\"idle_cycles\":0},\"received\":\"12 03\"}]}");
+    json_object_object_add(s, "lab_capture", capture);
+    r = bs_communication_result(t, s, NULL, 1, &e);
+    CHECK(matched(r) && !strcmp(bc_str(r, "status"), "pass"));
+    CHECK(!bc_get(bc_get(r, "operation"), "mask"));
+    json_object_put(r);
+    str(s, "comm_mask", "00 E0");
+    CHECK(!bs_communication_result(t, s, NULL, 1, &e));
+
+    /* A etapa em canal selecionável deve usar o mesmo critério. */
+    json_object *channel = bs_defaults("channel");
+    str(channel, "id", "scan");
+    str(channel, "comm_bus", "jtag");
+    str(channel, "comm_adapters", "ch347");
+    num(channel, "comm_min_hz", 1875000);
+    num(channel, "comm_max_hz", 30000000);
+    json_object_array_add(bc_get(t, "comm_channels"), channel);
+    str(t, "comm_mode", "multi");
+    str(s, "comm_channel", "scan");
+    CHECK(!bs_lab_operation(t, s, &e) && strstr(e.text, "nenhum bit"));
+    str(s, "comm_mask", "FF FF");
+    r = bs_lab_result(t, s, NULL, 1, &e);
+    CHECK(matched(r) && !strcmp(bc_str(r, "channel"), "scan"));
+    json_object_put(r);
+    json_object_put(p);
+}
+
 int main(void) {
+    test_byte_criteria();
+    test_partial_scan();
     bc_error e = {{0}};
     const char *buses[] = {"i2c", "spi", "uart", "jtag"};
     for (unsigned i = 0; i < 4; i++) {
@@ -138,8 +275,11 @@ int main(void) {
         f = (fixture){0};
         CHECK(bs_execute(p, "comm", NULL, NULL, &h, &e) < 0 && f.results == 1 && f.calls == 1);
         str(s, "comm_mask", "00 00");
+        check_masked_step(p, t, s, &h);
+        str(s, "comm_mask", "00 01");
+        h.simulation = 0;
         f = (fixture){0};
-        CHECK(bs_execute(p, "comm", NULL, NULL, &h, &e) == 0);
+        CHECK(bs_execute(p, "comm", NULL, NULL, &h, &e) == 0 && f.results == 1 && f.calls == 1);
         str(s, "comm_expect", "12 14");
         str(s, "comm_mask", "");
         str(s, "comm_bus", i ? "i2c" : "uart");

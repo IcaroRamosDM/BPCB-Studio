@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "studio.h"
+#include "project_copy.h"
 #include <cairo-pdf.h>
 #include <poppler.h>
 #include <math.h>
@@ -31,27 +32,61 @@ static int parent(const char *path, char out[4096], bc_error *e) {
     return bc_mkdirs(out, e);
 }
 
-int bs_save(const char *path, json_object *p, bc_error *e) {
-    char dir[4096];
-    if (bs_shape(p, e) < 0 || parent(path, dir, e) < 0)
-        return -1;
-    json_object *current = bc_clone(p);
-    if (!current)
-        return bc_fail(e, "Não foi possível preparar a cópia do projeto.");
-    json_object_object_add(current, "schema", json_object_new_int(bs_project_schema(p)));
-    /* Verifique o limite de leitura com a mesma representação usada por bc_write_json. */
+static bs_save_status prepare_project(json_object *project, json_object **out, bc_error *e) {
+    if (bs_shape(project, e) < 0)
+        return BS_SAVE_CONTENT;
+    json_object *note = bc_get(bc_get(project, "board"), "notes");
+    if (note &&
+        (!json_object_is_type(note, json_type_string) ||
+         json_object_get_string_len(note) > BS_TEXT_MAX_BYTES ||
+         !g_utf8_validate(json_object_get_string(note), json_object_get_string_len(note), NULL))) {
+        bc_fail(e, "Revise a nota. Use até 32.000 bytes de texto UTF-8.");
+        return BS_SAVE_NOTES;
+    }
+    json_object *current = bc_clone(project);
+    if (!current) {
+        bc_fail(e, "Não foi possível preparar a cópia do projeto.");
+        return BS_SAVE_CONTENT;
+    }
+    json_object *schema = json_object_new_int(bs_project_schema(project));
+    if (!schema || json_object_object_add(current, "schema", schema) < 0) {
+        json_object_put(schema);
+        json_object_put(current);
+        bc_fail(e, "Não foi possível preparar o formato do projeto.");
+        return BS_SAVE_CONTENT;
+    }
+    /* A contagem precisa incluir o schema final e a indentação de bc_write_json. */
     const char *encoded = json_object_to_json_string_ext(current, JSON_C_TO_STRING_PRETTY);
-    if (!encoded) {
+    if (!encoded || strlen(encoded) > 8 * 1024 * 1024) {
+        bs_save_status status = encoded ? BS_SAVE_SIZE : BS_SAVE_CONTENT;
+        bc_fail(e, encoded ? "O projeto excede 8 MiB. Reduza o conteúdo antes de salvar."
+                           : "Não foi possível converter o projeto para JSON.");
         json_object_put(current);
-        return bc_fail(e, "Não foi possível converter o projeto para JSON.");
+        return status;
     }
-    if (strlen(encoded) > 8 * 1024 * 1024) {
-        json_object_put(current);
-        return bc_fail(e, "O projeto excede 8 MiB. Reduza o conteúdo antes de salvar.");
-    }
-    int rc = bc_write_json(path, current, e);
+    *out = current;
+    return BS_SAVE_OK;
+}
+
+bs_save_status bs_save_project(const char *path, json_object *project, const char *copy_from,
+                               bc_error *e) {
+    json_object *current = NULL;
+    bs_save_status status = prepare_project(project, &current, e);
+    if (status != BS_SAVE_OK)
+        return status;
+    char dir[4096];
+    if (parent(path, dir, e) < 0)
+        status = BS_SAVE_DESTINATION;
+    else if (copy_from)
+        status = bs_write_project_copy(current, copy_from, path, dir, e);
+    else if (bc_write_json(path, current, e) < 0)
+        status = BS_SAVE_DESTINATION;
     json_object_put(current);
-    return rc;
+    return status;
+}
+
+int bs_save(const char *path, json_object *project, bc_error *e) {
+    return bs_save_project(path, project, NULL, e) == BS_SAVE_OK ? 0 : -1;
 }
 
 json_object *bs_load(const char *path, bc_error *e) {

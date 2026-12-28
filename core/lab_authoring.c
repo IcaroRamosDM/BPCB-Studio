@@ -425,7 +425,7 @@ json_object *bs_lab_result_prepared(json_object *t, json_object *s, json_object 
         json_object_object_add(fault, "delay_ms", bc_clone(bc_get(s, "lab_delay_ms")));
         json_object_object_add(fault, "offset", bc_clone(bc_get(s, "lab_fault_offset")));
         json_object_object_add(fault, "xor", bc_clone(bc_get(s, "lab_fault_xor")));
-        r = bc_replay_execute(bc_get(s, "lab_capture"), raw, fault, e);
+        r = bs_replay_operation(bc_get(s, "lab_capture"), raw, fault, e);
         json_object_put(fault);
         if (r) {
             json_object_object_add(r, "matched",

@@ -4,13 +4,21 @@
 
 Editor de projetos de testes para PCBs. Produz arquivos `.bancada` que são instalados e executados pelo [BPCB](https://github.com/IcaroRamosDM/BPCB).
 
-Na versão 0.6.4, você monta uma sequência no editor, escolhe os canais e simula cada etapa antes de exportar o pacote para o BPCB.
+Na versão 0.6.5, você monta uma sequência no editor, escolhe os canais e simula cada etapa antes de exportar o pacote para o BPCB.
 
-[Primeira simulação](HOW_TO_USE.md) · [English](HOW_TO_USE.md#english) · [Español](HOW_TO_USE.md#español) · [Direitos e contato](LICENSE.txt)
+[Primeira simulação](HOW_TO_USE.md) · [English](#english) · [Español](#español) · [Direitos e contato](LICENSE.txt)
 
 Ao comparar bytes, o programa informa resultado inconclusivo se os dados esperados, os recebidos ou a máscara contiverem um caractere nulo no meio do texto. Confira o campo completo antes de repetir a simulação.
 
 As margens de tolerância incluem os valores exatamente sobre o limite. O programa preserva a diferença entre leituras de sinais opostos mesmo quando uma delas é muito pequena diante da outra.
+
+## Criar e conferir o divisor resistivo
+
+Clique em **Abrir exemplo** e depois em **Salvar**. Escolha uma pasta para o projeto `.bpcb`. Em **Testes e etapas**, selecione **Resistência por divisor** e clique em **Simular teste**. A entrada de 5 V e a leitura central de 2,5 V devem resultar em **1.000 Ω**.
+
+![BPCB Studio com o exemplo do divisor aberto e as instruções de simulação](docs/divisor.png)
+
+**Editar notas** permite registrar a preparação e as conexões. **Exportar .bancada** cria o pacote para abrir no BPCB. Guarde também o `.bpcb` para continuar editando.
 
 ## Compilar no Linux
 
@@ -31,15 +39,35 @@ Para usar uma instalação FLTK 1.4 existente:
 
 ```sh
 cmake -S . -B trabalho/build -DFLTK_DIR=/caminho/share/fltk -DCMAKE_BUILD_TYPE=Debug
-cmake --build trabalho/build -j4
+cmake --build trabalho/build -j2
 ctest --test-dir trabalho/build --output-on-failure -j1
 ```
 
 ## Montar uma sequência
 
-Abra um projeto em `examples/`, confira as entradas e as unidades e rode a simulação. O depurador mostra as variáveis antes de cada etapa. Exporte o pacote para executá-lo no BPCB com a placa conectada.
+Abra um projeto em `examples/`, confira as entradas e as unidades e rode a simulação. O depurador mostra as variáveis antes de cada etapa. Para repetir a simulação no BPCB, exporte o pacote e instale-o no executor.
 
 [Etapas de comunicação](docs/COMUNICACAO.md) · [Exemplos do laboratório](docs/LABORATORIO.md) · [Depurador de sequências](docs/WORKBENCH.md)
+
+## English
+
+On Debian or Ubuntu, review the dependencies in `scripts/instalar-dependencias.sh` before running `bash scripts/instalar-dependencias.sh` and `bash scripts/compilar.sh` from the project root. The build script verifies the FLTK download, compiles the application and runs the offline tests.
+
+BPCB Studio is an editor and simulator for electronic board tests. Keep your editable `.bpcb` file and export a `.bancada` package for [BPCB](https://github.com/IcaroRamosDM/BPCB).
+
+Run `./trabalho/build/bpcb_studio`. Choose English in the language selector, click **Open example** and **Save** the project. Select the resistor divider test and click **Simulate test**. With a 5 V input and a 2.5 V midpoint, the expected result is **1,000 Ω**. **Debug** lets you inspect each step. See the [UART example](HOW_TO_USE.md#english) to try a different sequence.
+
+[Rights and permissions](LICENSE.txt)
+
+## Español
+
+En Debian o Ubuntu, revisa las dependencias en `scripts/instalar-dependencias.sh`. Desde la raíz del proyecto, ejecuta `bash scripts/instalar-dependencias.sh` y después `bash scripts/compilar.sh`. El proceso verifica la descarga de FLTK, compila el programa y ejecuta las pruebas sin hardware.
+
+BPCB Studio permite editar y simular pruebas de placas electrónicas. Conserva el proyecto editable `.bpcb` y exporta un paquete `.bancada` para [BPCB](https://github.com/IcaroRamosDM/BPCB).
+
+Abre `./trabalho/build/bpcb_studio`. Selecciona español en el menú de idiomas, pulsa **Abrir ejemplo** y **Guardar**. Elige la prueba del divisor y pulsa **Simular prueba**. Con 5 V de entrada y 2,5 V en el punto central, el resultado esperado es **1.000 Ω**. **Depurar** permite examinar cada paso. Prueba también el [ejemplo UART](HOW_TO_USE.md#español).
+
+[Derechos y permisos](LICENSE.txt)
 
 ## Autor
 
